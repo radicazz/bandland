@@ -76,7 +76,8 @@ describe("ShowForm", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Save changes" }).closest("form")!);
     await screen.findByText("Save rejected");
     expect(venue).toHaveValue("Mercury Live");
-    expect(venue).toHaveFocus();
+    // Focus moves in an effect, which can run just after the message appears.
+    await waitFor(() => expect(venue).toHaveFocus());
     expect(screen.getByText("Mercury Live", { selector: "p" })).toBeInTheDocument();
   });
 
