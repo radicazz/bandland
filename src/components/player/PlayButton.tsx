@@ -5,6 +5,7 @@ import { site } from "@/config/site";
 import type { Translations } from "@/i18n/translations";
 import { usePlayback } from "./PlaybackProvider";
 import type { PlaybackStatus } from "./playback";
+import { useAnnouncesPlaybackStatus } from "./statusAnnouncer";
 
 type PlayButtonProps = {
   labels: Pick<
@@ -41,6 +42,8 @@ export function PlayButton({
     () => signal.status,
     () => "paused" as const,
   );
+  // Its status line is a live region, so the player bar stays quiet while this is mounted.
+  useAnnouncesPlaybackStatus();
 
   const zine = variant === "zine";
   const icon = (
@@ -57,7 +60,6 @@ export function PlayButton({
     <button
       id="featured-track-play"
       type="button"
-      aria-pressed={playing}
       aria-busy={status === "loading"}
       onClick={() => signal.toggle()}
       className={

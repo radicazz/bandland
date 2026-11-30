@@ -64,6 +64,12 @@ body {
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  /*
+   * Keep focused and scrolled-to elements clear of the sticky header (4rem plus its rule)
+   * and the fixed player bar, whose height PlayerBar sets as --player-clear on <html>.
+   */
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: calc(var(--player-clear, 0px) + 1rem);
 }
 
 body {
@@ -126,9 +132,12 @@ body {
     @apply border-2 border-text bg-bg shadow-[6px_6px_0_0_var(--text)];
   }
 
-  /* Persistent player: frosted surface along the bottom edge. */
+  /*
+   * Persistent player: frosted surface along the bottom edge. 92% keeps its text and
+   * slider track at AA even over ink or red page areas (see DESIGN.md).
+   */
   .player-bar {
-    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
     -webkit-backdrop-filter: blur(16px) saturate(120%);
     backdrop-filter: blur(16px) saturate(120%);
     box-shadow: 0 -12px 32px color-mix(in srgb, var(--bg) 55%, transparent);
@@ -137,22 +146,25 @@ body {
 
   /*
    * Player sliders: a thin token-coloured track filled up to `--fill`, with a
-   * small thumb that grows on hover/focus. The hit area stays tall for touch.
+   * small thumb that grows on hover/focus. The input itself is the hit area:
+   * at least 24px tall, 44px on touch screens. The unfilled track (text-dim)
+   * stays above 3:1 against the bar; the filled part is text.
    */
   .player-range {
     --fill: 0%;
-    --track: color-mix(in srgb, var(--text) 16%, transparent);
-    --track-fill: var(--text-muted);
+    --track: var(--text-dim);
+    --track-fill: var(--text);
     appearance: none;
     -webkit-appearance: none;
-    height: 1.25rem;
+    height: 1.5rem;
     background: transparent;
     border-radius: 9999px;
   }
 
-  .player-range:hover:not(:disabled),
-  .player-range:focus-visible {
-    --track-fill: var(--text);
+  @media (pointer: coarse) {
+    .player-range {
+      height: 2.75rem;
+    }
   }
 
   .player-range:disabled {

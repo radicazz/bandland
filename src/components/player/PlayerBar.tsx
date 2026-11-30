@@ -7,6 +7,8 @@ import { usePlayback } from "@/components/player/PlaybackProvider";
 import { site } from "@/config/site";
 import type { Translations } from "@/i18n/translations";
 import { formatTime } from "./formatTime";
+import { useMediaSession } from "./mediaSession";
+import { usePlaybackStatusAnnounced } from "./statusAnnouncer";
 import { Waveform } from "./Waveform";
 
 const ICON_BUTTON =
@@ -44,6 +46,13 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
     () => signal.playing,
     () => false,
   );
+  const status = useSyncExternalStore(
+    subscribe,
+    () => signal.status,
+    () => "paused" as const,
+  );
+  // The home hero's Play button already announces loading and errors.
+  const announcedElsewhere = usePlaybackStatusAnnounced();
   const muted = useSyncExternalStore(
     subscribe,
     () => signal.muted,
@@ -78,24 +87,27 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
   const visible = started && !dismissed && !pathname?.startsWith("/admin");
   const barRef = useRef<HTMLDivElement>(null);
 
+  useMediaSession(signal, visible);
+
   // The bar is hidden on /admin, so playback must not carry on there unseen.
   const onAdmin = Boolean(pathname?.startsWith("/admin"));
   useEffect(() => {
     if (onAdmin && signal.playing) signal.toggle();
   }, [onAdmin, signal]);
 
-  // Reserve the bar's height under the footer so it never covers the page end.
+  // Reserve the bar's height under the footer so it never covers the page end. It is
+  // set on <html> so the scroll root's scroll-padding (globals.css) can read it as well.
   useEffect(() => {
     const bar = barRef.current;
     if (!visible || !bar) return;
-    const body = document.body;
-    const apply = () => body.style.setProperty("--player-clear", `${bar.offsetHeight}px`);
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--player-clear", `${bar.offsetHeight}px`);
     apply();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
     observer?.observe(bar);
     return () => {
       observer?.disconnect();
-      body.style.removeProperty("--player-clear");
+      root.style.removeProperty("--player-clear");
     };
   }, [visible]);
 
@@ -106,6 +118,7 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
     .replace("{current}", formatTime(currentTime))
     .replace("{total}", formatTime(total));
   const shownVolume = muted ? 0 : Math.round(volume * 100);
+  const statusText = status === "loading" ? labels.loading : status === "error" ? labels.error : "";
 
   const close = () => {
     if (signal.playing) signal.toggle();
@@ -136,9 +149,16 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
           </svg>
         </button>
 
-        <p className="min-w-0 flex-1 truncate pl-1 text-sm font-medium text-text lg:max-w-52 lg:flex-[0_1_13rem]">
-          {site.featuredTrack.title}
-        </p>
+        <div className="min-w-0 flex-1 pl-1 lg:max-w-52 lg:flex-[0_1_13rem]">
+          <p className="truncate text-sm font-medium text-text">{site.featuredTrack.title}</p>
+          {/* Mounted with the bar so later changes (a retry, a stall) are announced. */}
+          <p
+            aria-live={announcedElsewhere ? "off" : "polite"}
+            className={`text-xs leading-snug text-text ${status === "error" ? "font-semibold" : ""}`}
+          >
+            {statusText}
+          </p>
+        </div>
 
         <div className="hidden w-16 shrink-0 sm:block lg:w-28">
           <Waveform signal={signal} active={playing} />
@@ -171,7 +191,7 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
 
         <p
           aria-hidden="true"
-          className="hidden shrink-0 text-xs tabular-nums text-text-dim sm:block"
+          className="hidden shrink-0 text-xs tabular-nums text-text-muted sm:block"
         >
           {formatTime(currentTime)}
           <span className="px-1">/</span>
@@ -181,7 +201,7 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
         <div className="flex shrink-0 items-center">
           <button
             type="button"
-            aria-label={muted ? labels.unmute : labels.mute}
+            aria-label={labels.mute}
             aria-pressed={muted}
             onClick={() => signal.toggleMute()}
             className={ICON_BUTTON}
