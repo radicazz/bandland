@@ -6,7 +6,9 @@ import { DoorPriceIcon, OnlinePriceIcon, ShowCard } from "@/components/ShowCard"
 import { buildMusicEventJsonLd } from "@/components/structuredData";
 import { getSiteBaseUrl } from "@/config/embed";
 import { getShows } from "@/content/shows";
-import { getTranslationsFromCookies } from "@/i18n/server";
+import { publicPageMetadata } from "@/i18n/metadata";
+import { localePath } from "@/i18n/routing";
+import { getTranslations } from "@/i18n/server";
 import { splitShowsByStatus } from "@/lib/shows";
 import type { Locale, Translations } from "@/i18n/translations";
 import type { Show } from "@/content/schema";
@@ -80,17 +82,20 @@ function ShowListSection({
   );
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { labels } = await getTranslationsFromCookies();
-  return {
+type ShowsPageProps = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: ShowsPageProps): Promise<Metadata> {
+  const { labels, locale } = getTranslations((await params).locale);
+  return publicPageMetadata(locale, "/shows", {
     title: labels.shows.title,
     description: labels.shows.introPrefix + labels.shows.introSuffix,
-    alternates: { canonical: "/shows" },
-  };
+  });
 }
 
-export default async function ShowsPage() {
-  const { labels, locale } = await getTranslationsFromCookies();
+// Upcoming and past are worked out at render time; the layout's 15-minute revalidation keeps
+// the split current. A storage error throws, so a failed regeneration keeps the last page.
+export default async function ShowsPage({ params }: ShowsPageProps) {
+  const { labels, locale } = getTranslations((await params).locale);
   const shows = await getShows();
   const { upcoming, past } = splitShowsByStatus(shows);
   const hasSplitPricing = shows.some(
@@ -102,7 +107,14 @@ export default async function ShowsPage() {
   return (
     <PageSection>
       {upcoming.length > 0 ? (
-        <JsonLd data={upcoming.map((show) => buildMusicEventJsonLd(baseUrl, show))} />
+        <JsonLd
+          data={upcoming.map((show) =>
+            buildMusicEventJsonLd(baseUrl, show, {
+              shows: localePath(locale, "/shows"),
+              home: localePath(locale, "/"),
+            }),
+          )}
+        />
       ) : null}
       <PageIntro
         title={labels.shows.title}

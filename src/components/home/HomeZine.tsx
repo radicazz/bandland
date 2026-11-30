@@ -9,6 +9,7 @@ import { site } from "@/config/site";
 import { getMerchItems } from "@/content/merch";
 import type { MerchItem, Show, SiteSettings } from "@/content/schema";
 import { getShows } from "@/content/shows";
+import { localePath } from "@/i18n/routing";
 import type { Locale, Translations } from "@/i18n/translations";
 import { isHttpsUrl } from "@/lib/public-url";
 import { getUpcomingShow } from "@/lib/shows";
@@ -213,21 +214,18 @@ function ReleasePanel({ labels, settings }: Pick<HomeZineProps, "labels" | "sett
 
 function ShowPanel({
   show,
-  showsFailed,
   labels,
   locale,
 }: {
   show: Show | undefined;
-  /** The show list could not be read: say so instead of "no shows announced". */
-  showsFailed: boolean;
   labels: Translations;
   locale: Locale;
 }) {
   const home = labels.home;
   const panel = `panel-ink paper-grain ${styles.tornPanel} flex min-w-0 flex-col p-7 [container-type:inline-size] sm:p-9`;
   if (!show) {
-    const title = showsFailed ? home.showsErrorTitle : home.noShowsTitle;
-    const description = showsFailed ? home.showsErrorDescription : home.noShowsDescription;
+    const title = home.noShowsTitle;
+    const description = home.noShowsDescription;
     return (
       <section aria-labelledby="home-show" className={panel}>
         <p className="kicker">{home.nextShowLabel}</p>
@@ -240,7 +238,10 @@ function ShowPanel({
         </h2>
         <span aria-hidden="true" className={`${styles.marker} mt-4`} />
         <p className="mt-5 text-lg leading-7 text-text-muted">{description}</p>
-        <Link href="/shows" className="btn-zine-red mt-8 self-start sm:mt-auto sm:self-end">
+        <Link
+          href={localePath(locale, "/shows")}
+          className="btn-zine-red mt-8 self-start sm:mt-auto sm:self-end"
+        >
           {home.allShowsCta}
           <span aria-hidden="true">{"▶︎"}</span>
         </Link>
@@ -269,7 +270,7 @@ function ShowPanel({
       <p className="text-lg text-text-muted">{show.city}</p>
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-auto sm:justify-end sm:pt-8">
         <Link
-          href="/shows"
+          href={localePath(locale, "/shows")}
           className="inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4"
         >
           {home.allShowsCta}
@@ -345,14 +346,12 @@ function PhotoGrid({ labels }: { labels: Translations }) {
 function Panels({
   plan,
   show,
-  showsFailed,
   labels,
   locale,
   settings,
 }: {
   plan: ReturnType<typeof planBlocks>;
   show: Show | undefined;
-  showsFailed: boolean;
 } & HomeZineProps) {
   const right = (
     <div
@@ -362,9 +361,7 @@ function Panels({
       }`}
     >
       {/* Phones read the show before the photos; md+ puts the photos on the left. */}
-      {plan.nextShow ? (
-        <ShowPanel show={show} showsFailed={showsFailed} labels={labels} locale={locale} />
-      ) : null}
+      {plan.nextShow ? <ShowPanel show={show} labels={labels} locale={locale} /> : null}
       <div className={`min-w-0 ${plan.nextShow ? "md:order-first" : "md:col-span-2"}`}>
         <PhotoGrid labels={labels} />
       </div>
@@ -380,7 +377,15 @@ function Panels({
   );
 }
 
-function MerchBlock({ items, labels }: { items: MerchItem[]; labels: Translations }) {
+function MerchBlock({
+  items,
+  labels,
+  locale,
+}: {
+  items: MerchItem[];
+  labels: Translations;
+  locale: Locale;
+}) {
   return (
     <section
       aria-labelledby="home-merch"
@@ -391,7 +396,7 @@ function MerchBlock({ items, labels }: { items: MerchItem[]; labels: Translation
           <h2 id="home-merch" className="headline text-[clamp(2.75rem,8vw,4.5rem)]">
             {labels.home.merchTitle}
           </h2>
-          <Link href="/merch" className="btn-zine">
+          <Link href={localePath(locale, "/merch")} className="btn-zine">
             {labels.home.allMerchCta}
             <span aria-hidden="true">{"▶︎"}</span>
           </Link>
@@ -449,17 +454,11 @@ export async function HomeZine({ labels, locale, settings }: HomeZineProps) {
   const enabled = new Set(
     settings.widgets.filter((widget) => widget.enabled).map((widget) => widget.id),
   );
-  // Storage errors degrade rather than failing the whole page: the show panel says the
-  // list didn't load, and the merch block is skipped.
-  let showsFailed = false;
+  // Storage errors throw rather than degrade: the page is static, so a failed regeneration
+  // keeps the last good page instead of caching one that says the shows didn't load.
   const [shows, merch] = await Promise.all([
-    enabled.has("nextShow")
-      ? getShows().catch((): Show[] => {
-          showsFailed = true;
-          return [];
-        })
-      : Promise.resolve([]),
-    enabled.has("merch") ? getMerchItems().catch(() => []) : Promise.resolve([]),
+    enabled.has("nextShow") ? getShows() : Promise.resolve([]),
+    enabled.has("merch") ? getMerchItems() : Promise.resolve([]),
   ]);
   const nextShow = getUpcomingShow(shows);
   const merchPreview = merch.slice(0, MERCH_PREVIEW_COUNT);
@@ -471,13 +470,12 @@ export async function HomeZine({ labels, locale, settings }: HomeZineProps) {
         key="panels"
         plan={plan}
         show={nextShow}
-        showsFailed={showsFailed}
         labels={labels}
         locale={locale}
         settings={settings}
       />
     ),
-    merch: () => <MerchBlock key="merch" items={merchPreview} labels={labels} />,
+    merch: () => <MerchBlock key="merch" items={merchPreview} labels={labels} locale={locale} />,
   };
 
   return (

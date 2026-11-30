@@ -1,9 +1,9 @@
 import type { NextAuthRequest } from "next-auth";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
 import { auth } from "@/auth";
-
-export default auth((request: NextAuthRequest) => {
+/** Admin routes keep the existing sign-in gate. Only they touch the session. */
+const adminProxy = auth((request: NextAuthRequest) => {
   if (request.nextUrl.pathname === "/admin") {
     return NextResponse.next();
   }
@@ -17,6 +17,12 @@ export default auth((request: NextAuthRequest) => {
   return NextResponse.next();
 });
 
-export const config = {
-  matcher: ["/admin/:path*"],
-};
+type Proxy = (
+  request: NextRequest,
+  event: NextFetchEvent,
+) => NextResponse | Response | Promise<Response | undefined>;
+
+// Auth.js types the wrapped handler as a route handler, but also supports the Proxy signature.
+export default adminProxy as unknown as Proxy;
+
+export const config = { matcher: ["/admin/:path*"] };

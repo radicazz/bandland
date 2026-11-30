@@ -110,16 +110,25 @@ async function logAudit({
   }
 }
 
-/** Refreshes the cached content and the public pages that show it. */
+/**
+ * Refreshes the cached content and the static public pages that show it, in every language.
+ *
+ * Invalidate the internal route pattern to cover both languages, including the unprefixed
+ * English URLs that rewrite to /public-pages/en. updateTag expires the corresponding Blob read.
+ */
 function revalidateContent(entity: ContentEntity) {
   updateTag(entity);
   if (entity === "settings") {
-    // Settings feed the root layout (header, footer, socials), so refresh every page.
-    revalidatePath("/", "layout");
+    // Settings feed the public layout (header, footer, socials) and the home page, so
+    // refresh every page under it.
+    revalidatePath("/public-pages/[locale]", "layout");
     return;
   }
-  revalidatePath("/");
-  revalidatePath(entity === "shows" ? "/shows" : "/merch");
+  revalidatePath("/public-pages/[locale]", "page");
+  revalidatePath(
+    entity === "shows" ? "/public-pages/[locale]/shows" : "/public-pages/[locale]/merch",
+    "page",
+  );
 }
 
 function storageErrorState(error: unknown): AdminFormState {

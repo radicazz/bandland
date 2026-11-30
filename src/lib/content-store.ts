@@ -58,6 +58,11 @@ export class ContentConflictError extends Error {
   }
 }
 
+/** Whether the private content store is configured (it is not in CI builds). */
+export function hasContentStore() {
+  return Boolean(process.env.CONTENT_BLOB_READ_WRITE_TOKEN?.trim());
+}
+
 function getContentToken() {
   const token = process.env.CONTENT_BLOB_READ_WRITE_TOKEN?.trim();
   if (!token) {

@@ -3,22 +3,25 @@ import type { Metadata } from "next";
 import { EmptyNotice, PageIntro, PageSection } from "@/components/PageSection";
 import { MerchCard } from "@/components/MerchCard";
 import { getMerchItems } from "@/content/merch";
-import { getTranslationsFromCookies } from "@/i18n/server";
+import { publicPageMetadata } from "@/i18n/metadata";
+import { getTranslations } from "@/i18n/server";
 
 // Pinned to a wall, not laid in a grid: each card leans a little differently.
 const MERCH_TILTS = ["left", "none", "right"] as const;
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { labels } = await getTranslationsFromCookies();
-  return {
+type MerchPageProps = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: MerchPageProps): Promise<Metadata> {
+  const { labels, locale } = getTranslations((await params).locale);
+  return publicPageMetadata(locale, "/merch", {
     title: labels.merch.title,
     description: labels.merch.introPrefix + labels.merch.introSuffix,
-    alternates: { canonical: "/merch" },
-  };
+  });
 }
 
-export default async function MerchPage() {
-  const { labels } = await getTranslationsFromCookies();
+// A storage error throws, so a failed regeneration keeps the last good page.
+export default async function MerchPage({ params }: MerchPageProps) {
+  const { labels } = getTranslations((await params).locale);
   const merchItems = await getMerchItems();
   return (
     <PageSection>

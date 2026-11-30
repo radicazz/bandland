@@ -207,15 +207,18 @@ describe("admin server actions", () => {
       expect(mocks.put).not.toHaveBeenCalled();
     });
 
-    it("creates a show once and revalidates the public pages", async () => {
+    it("creates a show once and revalidates the public pages in both languages", async () => {
       await expectRedirect(
         createShowAction(initialAdminFormState, form(showFields({ hasHappened: "" }))),
         "/admin/shows?saved=created",
       );
       expect(stored("shows.json")).toHaveLength(2);
       expect(mocks.updateTag).toHaveBeenCalledWith("shows");
-      expect(mocks.revalidatePath).toHaveBeenCalledWith("/");
-      expect(mocks.revalidatePath).toHaveBeenCalledWith("/shows");
+      // The pages live at /en/... and /af/...; route patterns cover both languages.
+      expect(mocks.revalidatePath.mock.calls).toEqual([
+        ["/public-pages/[locale]", "page"],
+        ["/public-pages/[locale]/shows", "page"],
+      ]);
     });
 
     it("does not duplicate a created show when a landed write is replayed", async () => {
@@ -360,7 +363,9 @@ describe("admin server actions", () => {
         "/admin/merch?saved=updated",
       );
       expect(stored("merch.json")).toMatchObject([{ name: "Hoodie" }]);
-      expect(mocks.revalidatePath).toHaveBeenCalledWith("/merch");
+      expect(mocks.updateTag).toHaveBeenCalledWith("merch");
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/public-pages/[locale]", "page");
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/public-pages/[locale]/merch", "page");
 
       await expect(updateMerchAction(initialAdminFormState, form(fields))).resolves.toEqual({
         status: "error",
@@ -386,7 +391,8 @@ describe("admin server actions", () => {
       const saved = stored("settings.json") as { updatedAt?: string; release: { title: string } };
       expect(saved.release.title).toBe("New song");
       expect(saved.updatedAt).toEqual(expect.any(String));
-      expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
+      expect(mocks.updateTag).toHaveBeenCalledWith("settings");
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/public-pages/[locale]", "layout");
 
       const [audit] = stored("admin-audit.json") as { details: string }[];
       const details = JSON.parse(audit!.details) as {

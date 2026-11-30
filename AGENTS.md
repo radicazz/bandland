@@ -102,7 +102,7 @@ These classes are in `globals.css` ("Zine kit"). They are CSS/SVG only, use no r
 - **Header and footer.** The header has a `Home` text link, Shows, Merch and the ENG / AFR toggle (active language red), with a thin ink rule under it and a menu on mobile. The footer is a torn ink panel with the wordmark, tagline, booking email, socials and the Admin link. Socials live in the footer, the mobile menu and the home "Find us" block.
 - **Shows and merch.** The Shows and Merch pages read JSON documents from a private Vercel Blob store and render as zine pages; storage errors show the zine error state.
 - **Admin.** The admin panel at `/admin` manages shows, merch and site settings: home widget order and visibility, latest release, footer and socials.
-- **Locales.** The locale toggle is in the header; translations are in `src/i18n/translations.ts`.
+- **Locales.** The header toggle navigates between the English and Afrikaans URLs. Translations are in `src/i18n/translations.ts`.
 - **Fonts.** `next/font` variables (`--font-geist-sans`, `--font-geist-mono`, `--font-bandland-gothic`) are set on `<html>`, because the Tailwind theme resolves `--font-sans` at `:root`.
 
 ## Content System
@@ -186,7 +186,8 @@ Validation: runtime via Zod schemas in `src/content/schema.ts`
 
 - Locales: `en`, `af`
 - Copy lives in `src/i18n/translations.ts`
-- Locale stored in `bandland-locale` cookie and read in `src/i18n/server.ts`
+- English uses unprefixed public URLs. Afrikaans uses `/af`. Each URL has a fixed language and is prerendered when the content store is configured.
+- The `bandland-locale` cookie stores the language preference for admin navigation.
 
 ## Site Config
 
@@ -225,7 +226,7 @@ Pattern: simple, functional components; client JS isolated to interactive featur
 - `/`: home, the zine collage (see Current Features).
 - `/shows`: show list with ticket links.
 - `/merch`: merch grid with external links.
-- `not-found.tsx` is the themed, translated 404. Public error boundaries use Next's `retry`. `/admin` has its own English layout (`lang="en"`, noindex), error and not-found pages.
+- `global-not-found.tsx` is the themed, bilingual 404. Public error boundaries use Next's `retry`. `/admin` has its own English layout (`lang="en"`, noindex), error and not-found pages.
 - `/admin`: admin login and protected CRUD routes (`/admin/settings` for site settings). It is linked from the footer and uses the site theme.
 
 SEO:

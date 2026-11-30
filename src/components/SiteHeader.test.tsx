@@ -7,12 +7,19 @@ import { translations } from "@/i18n/translations";
 const nav = vi.hoisted(() => ({
   pathname: "/",
   refresh: vi.fn(),
+  push: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: nav.refresh }),
+  useRouter: () => ({ refresh: nav.refresh, push: nav.push }),
   usePathname: () => nav.pathname,
 }));
+
+/** The browser URL; usePathname reads the same path (rewrites keep the browser URL). */
+function visit(path: string) {
+  nav.pathname = path;
+  window.history.replaceState(null, "", path);
+}
 
 afterEach(() => {
   cleanup();
@@ -20,8 +27,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  nav.pathname = "/";
+  visit("/");
   nav.refresh.mockReset();
+  nav.push.mockReset();
   document.cookie = "";
   document.body.style.overflow = "";
   vi.spyOn(window, "matchMedia").mockReturnValue({
@@ -151,7 +159,7 @@ describe("SiteHeader", () => {
   });
 
   it("marks the current page in the desktop nav and the active language", () => {
-    nav.pathname = "/shows/";
+    nav.pathname = "/af/shows/";
     render(<SiteHeader locale="af" labels={translations.af} />);
     const desktopNav = screen
       .getAllByRole("navigation", { name: translations.af.nav.explore })
@@ -195,13 +203,69 @@ describe("SiteHeader", () => {
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
-  it("updates locale cookie and refreshes the route", () => {
+  it("saves Afrikaans and moves to the same page under /af", () => {
+    visit("/shows");
+    render(<SiteHeader locale="en" labels={translations.en} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "AFR Afrikaans" }));
+
+    expect(document.cookie).toContain("bandland-locale=af");
+    expect(nav.push).toHaveBeenCalledWith("/af/shows");
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it("saves English and moves from /af to the clean URL, keeping the query and fragment", () => {
+    visit("/af/merch?ref=x#merch");
+    nav.pathname = "/af/merch";
+    render(<SiteHeader locale="af" labels={translations.af} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "ENG English" }));
+
+    expect(document.cookie).toContain("bandland-locale=en");
+    expect(nav.push).toHaveBeenCalledWith("/merch?ref=x#merch");
+  });
+
+  it("stays on admin and refreshes it when the language changes there", () => {
+    visit("/admin/shows/new");
     render(<SiteHeader locale="en" labels={translations.en} />);
 
     fireEvent.click(screen.getByRole("button", { name: "AFR Afrikaans" }));
 
     expect(document.cookie).toContain("bandland-locale=af");
     expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("keeps Afrikaans links under /af and marks the current page there", () => {
+    visit("/af/shows");
+    render(<SiteHeader locale="af" labels={translations.af} />);
+    const desktopNav = screen
+      .getAllByRole("navigation", { name: translations.af.nav.explore })
+      .find((element) => !element.closest("[aria-hidden]")) as HTMLElement;
+    expect(
+      within(desktopNav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/af", "/af/shows", "/af/merch"]);
+    expect(within(desktopNav).getByRole("link", { name: "Vertonings" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Tuis" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("marks home as current on the Afrikaans home page", () => {
+    visit("/af");
+    render(<SiteHeader locale="af" labels={translations.af} />);
+    const desktopNav = screen
+      .getAllByRole("navigation", { name: translations.af.nav.explore })
+      .find((element) => !element.closest("[aria-hidden]")) as HTMLElement;
+    expect(within(desktopNav).getByRole("link", { name: "Tuis" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("closes the compact menu and restores scrolling when resizing to desktop", () => {

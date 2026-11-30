@@ -69,7 +69,9 @@ Push the target branch and allow Vercel to build it. Production starts with empt
 
 Verify:
 
-- `/`, `/shows`, and `/merch` render their empty states before content is added.
+- English pages use `/`, `/shows`, and `/merch`. Afrikaans pages use `/af`, `/af/shows`, and `/af/merch`. Confirm each returns its own language, canonical URL, and reciprocal hreflang links, and that all six URLs appear in `/sitemap.xml`.
+- With the content store configured, the production build prerenders all six pages. Check repeated Preview requests for cache hits. Public pages regenerate on demand after 15 minutes, and admin saves invalidate the affected pages in both languages.
+- The language switch keeps the current page, query, and fragment. While the track plays, switch both ways and navigate between public pages to check playback continues.
 - Production admin create, edit, delete, and image upload flows work.
 - Uploaded image URLs use the configured media store host and `/media/` path and are optimized by Next Image.
 - Check the browser console for Content Security Policy reports during sign-in, uploads, playback, and release embed loading.
