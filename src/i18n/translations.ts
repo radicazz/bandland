@@ -6,6 +6,8 @@ export const LOCALE_COOKIE = "bandland-locale";
 
 export type Translations = {
   meta: {
+    /** Default document title (home page). */
+    title: string;
     description: string;
   };
   nav: {
@@ -28,6 +30,9 @@ export type Translations = {
     tickets: string;
     noShowsTitle: string;
     noShowsDescription: string;
+    /** Shown in the next-show panel when the show list could not be read. */
+    showsErrorTitle: string;
+    showsErrorDescription: string;
     photosLabel: string;
     merchTitle: string;
     allMerchCta: string;
@@ -68,6 +73,10 @@ export type Translations = {
     addToCalendar: string;
     showOlder: string;
     hideOlder: string;
+    /** There are past dates but nothing upcoming. */
+    noUpcoming: string;
+    /** "{venue}" is replaced with the venue name. */
+    posterAlt: string;
   };
   merch: {
     title: string;
@@ -87,6 +96,7 @@ export type Translations = {
     openMenu: string;
     closeMenu: string;
     opensInNewTab: string;
+    loading: string;
   };
   player: {
     region: string;
@@ -99,6 +109,12 @@ export type Translations = {
     close: string;
     /** "{current}" and "{total}" are replaced with formatted times. */
     position: string;
+    loading: string;
+    error: string;
+  };
+  notFound: {
+    title: string;
+    description: string;
   };
   errors: {
     general: { title: string; description: string };
@@ -113,7 +129,8 @@ export type Translations = {
 export const translations: Record<Locale, Translations> = {
   en: {
     meta: {
-      description: "Music, live shows, and merch from Schmät.",
+      title: "schmät - Skollie Afrikaans Band",
+      description: "Music, live shows, and merch from schmät.",
     },
     nav: {
       explore: "Explore",
@@ -134,6 +151,8 @@ export const translations: Record<Locale, Translations> = {
       tickets: "Tickets",
       noShowsTitle: "No shows announced",
       noShowsDescription: "New dates land on the shows page first.",
+      showsErrorTitle: "Shows didn't load",
+      showsErrorDescription: "We couldn't reach the show list. Check the shows page in a moment.",
       photosLabel: "Live photos",
       merchTitle: "Merch",
       allMerchCta: "All merch",
@@ -141,10 +160,10 @@ export const translations: Record<Locale, Translations> = {
       featuredTrackLabel: "Featured track",
       photos: {
         guitarist:
-          "Schmät's guitarist headbanging mid-song, hair flying, picking hand on the strings",
+          "schmät's guitarist headbanging mid-song, hair flying, picking hand on the strings",
         guitarAndBass:
-          "Schmät's guitarist and bassist playing on a dark stage, the bass headstock in the foreground",
-        drummer: "Schmät's drummer singing behind the kit, one stick raised",
+          "schmät's guitarist and bassist playing on a dark stage, the bass headstock in the foreground",
+        drummer: "schmät's drummer singing behind the kit, one stick raised",
       },
       track: {
         play: "Play",
@@ -175,6 +194,8 @@ export const translations: Record<Locale, Translations> = {
       addToCalendar: "Add to calendar",
       showOlder: "Show older shows ({count})",
       hideOlder: "Hide older shows",
+      noUpcoming: "No upcoming dates right now.",
+      posterAlt: "{venue} show poster",
     },
     merch: {
       title: "Merch",
@@ -194,6 +215,7 @@ export const translations: Record<Locale, Translations> = {
       openMenu: "Open menu",
       closeMenu: "Close menu",
       opensInNewTab: "opens in a new tab",
+      loading: "Loading",
     },
     player: {
       region: "Music player",
@@ -205,6 +227,12 @@ export const translations: Record<Locale, Translations> = {
       seek: "Seek",
       close: "Close player",
       position: "{current} of {total}",
+      loading: "Loading…",
+      error: "The song didn't load. Press play to try again.",
+    },
+    notFound: {
+      title: "Page not found",
+      description: "That page isn't here. It may have moved, or the link is wrong.",
     },
     errors: {
       general: {
@@ -226,7 +254,8 @@ export const translations: Record<Locale, Translations> = {
   },
   af: {
     meta: {
-      description: "Musiek, live vertonings en merch van Schmät.",
+      title: "schmät - Skollie Afrikaanse orkes",
+      description: "Musiek, live vertonings en merch van schmät.",
     },
     nav: {
       explore: "Verken",
@@ -247,6 +276,9 @@ export const translations: Record<Locale, Translations> = {
       tickets: "Kaartjies",
       noShowsTitle: "Geen vertonings aangekondig nie",
       noShowsDescription: "Nuwe datums verskyn eerste op die vertonings-blad.",
+      showsErrorTitle: "Vertonings wou nie laai nie",
+      showsErrorDescription:
+        "Ons kon nie die vertoningslys bereik nie. Kyk weer oor 'n oomblik op die vertonings-blad.",
       photosLabel: "Live foto's",
       merchTitle: "Merch",
       allMerchCta: "Alle merch",
@@ -254,10 +286,10 @@ export const translations: Record<Locale, Translations> = {
       featuredTrackLabel: "Uitgesoekte liedjie",
       photos: {
         guitarist:
-          "Schmät se kitaarspeler wat hare swaai, middel in 'n liedjie, met sy hand op die snare",
+          "schmät se kitaarspeler wat hare swaai, middel in 'n liedjie, met sy hand op die snare",
         guitarAndBass:
-          "Schmät se kitaarspeler en baskitaarspeler op 'n donker verhoog, met die baskop voor",
-        drummer: "Schmät se tromspeler wat agter die tromstel sing, een stok in die lug",
+          "schmät se kitaarspeler en baskitaarspeler op 'n donker verhoog, met die baskop voor",
+        drummer: "schmät se tromspeler wat agter die tromstel sing, een stok in die lug",
       },
       track: {
         play: "Speel",
@@ -281,14 +313,15 @@ export const translations: Record<Locale, Translations> = {
       ticketPriceGuideTitle: "Kaartjiepryse",
       ticketPriceGuideOnline: "Aanlyn prys",
       ticketPriceGuideDoor: "By-die-deur prys",
-      ticketPriceGuideFallbackNote:
-        "Pryse verskil per vertoning. Aanlyn- en deurpryse kan verskil.",
+      ticketPriceGuideFallbackNote: "Pryse is per vertoning. Aanlyn- en deurpryse kan verskil.",
       onlinePriceLabel: "Aanlyn",
       doorPriceLabel: "Deur",
       nextShowBadge: "Volgende vertoning",
       addToCalendar: "Voeg by kalender",
       showOlder: "Wys ouer vertonings ({count})",
       hideOlder: "Versteek ouer vertonings",
+      noUpcoming: "Geen komende datums op die oomblik nie.",
+      posterAlt: "{venue} vertoningsplakkaat",
     },
     merch: {
       title: "Merch",
@@ -308,17 +341,25 @@ export const translations: Record<Locale, Translations> = {
       openMenu: "Maak kieslys oop",
       closeMenu: "Maak kieslys toe",
       opensInNewTab: "maak in 'n nuwe oortjie oop",
+      loading: "Laai",
     },
     player: {
       region: "Musiekspeler",
       play: "Speel",
-      pause: "Pouse",
+      pause: "Onderbreek",
       mute: "Demp",
       unmute: "Ontdemp",
       volume: "Volume",
       seek: "Soek",
       close: "Maak speler toe",
       position: "{current} van {total}",
+      loading: "Laai…",
+      error: "Die liedjie wou nie laai nie. Druk speel om weer te probeer.",
+    },
+    notFound: {
+      title: "Bladsy nie gevind nie",
+      description:
+        "Daardie bladsy is nie hier nie. Dit is dalk geskuif, of die skakel is verkeerd.",
     },
     errors: {
       general: {
