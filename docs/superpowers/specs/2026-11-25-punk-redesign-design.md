@@ -1,6 +1,6 @@
 # Punk redesign + cleanup — design
 
-Source concept: `/tmp/claude-1000/-data-Coding-radicazz-bandland/121b2f87-5154-4fcb-a140-efe5c361c665/images/1.png` (desktop only; copy to `docs/concept.png` for the repo).
+Historical spec. The source concept image is no longer kept in the repo, and `AGENTS.md` describes the current site.
 
 ## Intent
 

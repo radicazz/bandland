@@ -57,4 +57,4 @@ See [docs/deployment.md](docs/deployment.md) for Blob stores, environment scopes
 
 ## Licensing
 
-Code is MIT licensed under [LICENSE](LICENSE). Brand assets under `public/logos/`, `public/slideshow/`, `public/photos/`, `public/audio/`, and other band artwork are proprietary and covered by [LICENSE.ASSETS](LICENSE.ASSETS).
+Code is licensed under the [GNU GPL v3](LICENSE). Brand assets under `public/slideshow/`, `public/photos/`, `public/audio/`, and other band artwork are proprietary and covered by [LICENSE.ASSETS](LICENSE.ASSETS).

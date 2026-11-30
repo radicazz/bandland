@@ -106,3 +106,7 @@ The photos are already processed, so use them as they are, or inside `.photo-fra
 - Form controls have a 2px ink border; an invalid one turns red.
 - Active and selected states are solid red or ink with paper text. Do not tint behind red text: it drops the contrast below AA.
 - No torn edges, tilts or halftone around forms.
+
+## Player bar contrast
+
+The bar is 92% `--surface`. Worst case behind it is an ink area: time text (`--ink-2`) 7.42:1, unfilled slider track (`--ink-3`) 4.64:1, ink text 11.76:1. Red is not used as text on the bar. Sliders are 24px tall, 44px on touch screens.

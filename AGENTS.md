@@ -95,6 +95,9 @@ These classes are in `globals.css` ("Zine kit"). They are CSS/SVG only, use no r
   - It sets `--player-clear` to its height, which the footer pads by.
   - Closing it pauses the track. Navigating to `/admin` also pauses it.
   - Volume and mute persist in `localStorage` (`bandland-volume`). They go through a `GainNode` when Web Audio exists, otherwise through the audio element.
+  - The bar shows loading and error status in a polite live region (silent while the hero `PlayButton` is mounted), and sets Media Session metadata and controls.
+  - The audio context is resumed after interruptions; a 20 second stall watchdog ends a stuck load, and retrying keeps the position.
+  - `--player-clear` is set on `<html>`, which also uses it for scroll padding.
   - `createSimulatedPlayback` stays for tests (`PlaybackProvider` takes a `createDriver` prop).
 - **Header and footer.** The header has a `Home` text link, Shows, Merch and the ENG / AFR toggle (active language red), with a thin ink rule under it and a menu on mobile. The footer is a torn ink panel with the wordmark, tagline, booking email, socials and the Admin link. Socials live in the footer, the mobile menu and the home "Find us" block.
 - **Shows and merch.** The Shows and Merch pages read JSON documents from a private Vercel Blob store and render as zine pages; storage errors show the zine error state.
@@ -112,9 +115,13 @@ Shows (`shows.json`)
 {
   id: string,          // uuid
   date: string,        // ISO 8601 with timezone
+  hasHappened?: boolean, // the admin's manual tick only; never derived or saved from the date
+  timeFrame?: string,
   venue: string,
   city: string,
   price?: string,
+  priceOnline?: string,
+  priceDoor?: string,
   ticketUrl?: string,
   imageUrl?: string,
   createdAt: string,
@@ -130,7 +137,8 @@ Merch (`merch.json`)
   name: string,
   description?: string,
   price: string,
-  href: string,        // valid URL required
+  href: string,        // https URL required
+  badge?: "new" | "sold-out", // sold-out replaces the Buy button
   imageUrl?: string,
   createdAt: string,
   updatedAt: string
@@ -145,7 +153,8 @@ Site settings (`settings.json`, falls back to built-in defaults when missing)
   widgets: Array<{ id: "nextShow" | "release" | "merch", enabled: boolean, width: "half" | "full" }>, // array order = home page order
   release: { title: string, description?: string, href: string, embedUrl?: string },
   footer: { tagline?: string, contactEmail: string },
-  socials: Array<{ label: "Instagram" | "Spotify" | "Apple Music" | "TikTok" | "YouTube" | "Linktree", href: string }>
+  socials: Array<{ label: "Instagram" | "Spotify" | "Apple Music" | "TikTok" | "YouTube" | "Linktree", href: string }>,
+  updatedAt?: string   // stamped on each admin save
 }
 ```
 
@@ -167,6 +176,12 @@ Admin audit (`admin-audit.json`, capped at 100 entries)
 
 Validation: runtime via Zod schemas in `src/content/schema.ts`
 
+- All stored links are https only. Reads go through `src/content/stored.ts`, which drops legacy non-https optional links, repairs settings field by field, and hides (but preserves in storage) records that are still invalid.
+- Settings audit entries keep `{before, after}` in `details`.
+- A show stays upcoming until 04:00 Africa/Johannesburg time on the day after it starts. Always resolve status with `getResolvedHasHappened` (`src/lib/shows.ts`).
+- Admin edit forms post a hidden `version` (the record's `updatedAt`); stale saves are rejected.
+- Content cache keys carry a version suffix (`shows-data-v2`). Bump it when a schema changes.
+
 ## I18n
 
 - Locales: `en`, `af`
@@ -181,6 +196,8 @@ Location: `src/config/site.ts`
 {
   name: string,
   description: string,
+  latestRelease: { title: string, href: string, spotifyEmbedUrl: string },
+  featuredTrack: { title: string, src: string },
   contactEmail: string,
   socials: Array<{ label: string, href: string }>
 }
@@ -191,6 +208,9 @@ Location: `src/config/site.ts`
 - `Container`: a max-w-6xl wrapper with padding.
 - `SiteHeader`: nav and the locale toggle; the mobile menu adds socials.
 - `SiteFooter`: wordmark, tagline, booking email, socials, copyright and the Admin link.
+- `JsonLd` + `structuredData.ts`: `MusicGroup` on home and a `MusicEvent` per upcoming show.
+- `LoadingState`: translated loading fallback for route `loading.tsx` files.
+- `player/mediaSession`, `player/statusAnnouncer`: system media controls and one-announcement-at-a-time status.
 - `home/HomeZine`: the home page (server component). `home/HeroPlayer` (Play + waveform) and `home/ReleasePlayer` (release embed) are its client islands; `home/home.module.css` holds its torn-photo, torn-panel and marker styles.
 - `player/playback`, `player/PlaybackProvider`, `player/PlayButton`: the music path (audio element, analyser envelope, context and the Play button).
 - `player/PlayerBar` and `player/Waveform`: the site-wide player bar, rendered by the root layout. It is client-only and hidden until Play is first pressed. The waveform draws on a 2D canvas only while playing.
@@ -205,10 +225,12 @@ Pattern: simple, functional components; client JS isolated to interactive featur
 - `/`: home, the zine collage (see Current Features).
 - `/shows`: show list with ticket links.
 - `/merch`: merch grid with external links.
+- `not-found.tsx` is the themed, translated 404. Public error boundaries use Next's `retry`. `/admin` has its own English layout (`lang="en"`, noindex), error and not-found pages.
 - `/admin`: admin login and protected CRUD routes (`/admin/settings` for site settings). It is linked from the footer and uses the site theme.
 
 SEO:
 
+- `src/app/manifest.ts`, `icon.png`, `apple-icon.png`
 - `src/app/sitemap.ts`
 - `src/app/robots.ts`
 - `src/app/opengraph-image.jpg` (static share image, also used for Twitter cards)
@@ -246,7 +268,7 @@ SEO:
 ## Development Workflow
 
 ```bash
-npm install
+npm install   # Node 24, see .nvmrc
 npm run dev
 npm test
 npm run typecheck
@@ -286,6 +308,8 @@ Generate auth values with `npm run auth:generate`. Pull Development values with
 - Local development uses an isolated `development` namespace
 - One Vercel Firewall SDK rule rate-limits both admin sign-in entry points before bcrypt
 - Server actions enforce Zod validation and optimistic concurrency before writing
+- Changing `ADMIN_PASSWORD_HASH` or `AUTH_SECRET` ends existing sessions
+- Functions run in Cape Town (`regions` in `vercel.json`); `/photos` and `/audio` are cached for a day, so rename a file when replacing it
 
 ## Extending
 
@@ -304,7 +328,7 @@ New content types:
 
 - Define Zod schema in `src/content/schema.ts`
 - Create loader in `src/content/`
-- Add JSON file in `content/`
+- Add the document to `src/lib/content-store.ts` (private Blob store)
 
 ## Key Constraints
 
