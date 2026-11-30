@@ -2,14 +2,20 @@
 
 import {
   useActionState,
-  useEffect,
+  useId,
   useRef,
   useTransition,
   type FormEvent,
   type ReactNode,
 } from "react";
 
-import { adminInputClassName as inputBase, FieldError } from "@/components/admin/FormControls";
+import {
+  describedBy,
+  Field,
+  FieldError,
+  FormError,
+  useFocusOnError,
+} from "@/components/admin/FormControls";
 import { WidgetOrderEditor } from "@/components/admin/WidgetOrderEditor";
 import { SOCIAL_PLATFORMS, type SiteSettings } from "@/content/schema";
 import { initialAdminFormState, type AdminFormState } from "@/lib/admin-form-state";
@@ -20,22 +26,37 @@ type SettingsFormProps = {
   readOnly?: boolean;
 };
 
-const labelClass = "text-sm font-medium text-text-muted";
-
 function Section({
   title,
   description,
+  error,
   children,
 }: {
   title: string;
   description?: string;
+  /** An error about the section as a whole, not one of its inputs. */
+  error?: string | undefined;
   children: ReactNode;
 }) {
+  const id = useId();
+  const descriptionId = `${id}-description`;
+  const errorId = `${id}-error`;
   return (
-    <fieldset className="grid gap-5 border-2 border-text p-4 sm:p-6">
+    <fieldset
+      aria-describedby={describedBy(
+        Boolean(description) && descriptionId,
+        Boolean(error) && errorId,
+      )}
+      className="grid gap-5 border-2 border-text p-4 sm:p-6"
+    >
       <legend className="headline px-2 text-2xl">{title}</legend>
-      {description ? <p className="-mt-2 text-sm text-text-muted">{description}</p> : null}
+      {description ? (
+        <p id={descriptionId} className="-mt-2 text-sm text-text-muted">
+          {description}
+        </p>
+      ) : null}
       {children}
+      <FieldError id={errorId} message={error} />
     </fieldset>
   );
 }
@@ -46,14 +67,8 @@ export function SettingsForm({ action, settings, readOnly = false }: SettingsFor
   const isPending = isActionPending || isTransitionPending;
   const formRef = useRef<HTMLFormElement>(null);
   const errors = state.fieldErrors ?? {};
-  const inputClass = (key: string) =>
-    `${inputBase} ${errors[key] ? "border-highlight" : "border-text"}`;
 
-  useEffect(() => {
-    if (state.status === "error") {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    }
-  }, [state]);
+  useFocusOnError(state, formRef);
 
   // Submitting through a transition (instead of the form `action` prop) stops React from
   // resetting the fields, so edits survive a validation error.
@@ -66,152 +81,139 @@ export function SettingsForm({ action, settings, readOnly = false }: SettingsFor
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="mt-6 grid gap-6">
-      {state.message ? (
-        <p
-          role="alert"
-          className="border-2 border-highlight bg-bg px-4 py-3 text-sm font-semibold text-highlight"
-        >
-          {state.message}
-        </p>
-      ) : null}
+      <FormError message={state.message} />
+      <input type="hidden" name="version" value={settings.updatedAt ?? ""} />
 
       <fieldset disabled={readOnly} className="grid min-w-0 gap-6">
         <Section
           title="Home page widgets"
-          description="Choose which sections appear. Latest release always comes after the hero. You can swap the order of shows and merch."
+          description="Choose which sections appear. Latest release stays first in this list: when it is on, it shares the top row with the next show and merch comes below. When it is off, the order of next show and merch sets which comes first."
+          error={errors.widgets}
         >
           <WidgetOrderEditor initialWidgets={settings.widgets} />
-          <FieldError message={errors.widgets} />
         </Section>
 
         <Section
           title="Latest release"
-          description="The release title in the hero jumps to this section. The link below opens the release on its music platform."
+          description="Shown in the red release panel on the home page. The Listen button opens the listen link."
         >
-          <label className={labelClass}>
-            Title
-            <input
-              name="releaseTitle"
-              required
-              defaultValue={settings.release.title}
-              className={inputClass("release.title")}
-              aria-invalid={Boolean(errors["release.title"])}
-            />
-            <FieldError message={errors["release.title"]} />
-          </label>
-          <label className={labelClass}>
-            Description (optional)
-            <input
-              name="releaseDescription"
-              defaultValue={settings.release.description ?? ""}
-              className={inputClass("release.description")}
-              placeholder="Leave empty to use the default text"
-              aria-invalid={Boolean(errors["release.description"])}
-            />
-            <FieldError message={errors["release.description"]} />
-          </label>
-          <label className={labelClass}>
-            Listen link
-            <input
-              name="releaseHref"
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              required
-              defaultValue={settings.release.href}
-              className={inputClass("release.href")}
-              placeholder="https://..."
-              aria-invalid={Boolean(errors["release.href"])}
-            />
-            <FieldError message={errors["release.href"]} />
-          </label>
-          <label className={labelClass}>
-            Music player link (optional)
-            <input
-              name="releaseEmbedUrl"
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              defaultValue={settings.release.embedUrl ?? ""}
-              className={inputClass("release.embedUrl")}
-              placeholder="Paste a Spotify or Apple Music link"
-              aria-invalid={Boolean(errors["release.embedUrl"])}
-            />
-            <span className="mt-2 block text-sm text-text-dim">
-              A normal Spotify track, album or playlist link works. Leave empty to show a Listen
-              button instead of a player.
-            </span>
-            <FieldError message={errors["release.embedUrl"]} />
-          </label>
+          <Field label="Title" error={errors["release.title"]}>
+            {(control) => (
+              <input
+                {...control}
+                name="releaseTitle"
+                required
+                defaultValue={settings.release.title}
+              />
+            )}
+          </Field>
+          <Field label="Description (optional)" error={errors["release.description"]}>
+            {(control) => (
+              <input
+                {...control}
+                name="releaseDescription"
+                defaultValue={settings.release.description ?? ""}
+                placeholder="Leave empty to use the default text"
+              />
+            )}
+          </Field>
+          <Field label="Listen link" error={errors["release.href"]}>
+            {(control) => (
+              <input
+                {...control}
+                name="releaseHref"
+                type="url"
+                inputMode="url"
+                spellCheck={false}
+                required
+                defaultValue={settings.release.href}
+                placeholder="https://..."
+              />
+            )}
+          </Field>
+          <Field
+            label="Music player link (optional)"
+            error={errors["release.embedUrl"]}
+            hint="Adds a player under the Listen button. Use a Spotify track, album or playlist link, or an Apple Music embed link (embed.music.apple.com). Leave empty for no player."
+          >
+            {(control) => (
+              <input
+                {...control}
+                name="releaseEmbedUrl"
+                type="url"
+                inputMode="url"
+                spellCheck={false}
+                defaultValue={settings.release.embedUrl ?? ""}
+                placeholder="Paste a Spotify or Apple Music embed link"
+              />
+            )}
+          </Field>
         </Section>
 
         <Section title="Hero">
-          <label className={labelClass}>
-            Tagline (optional)
-            <input
-              name="heroTagline"
-              defaultValue={settings.hero.tagline ?? ""}
-              className={inputClass("hero.tagline")}
-              placeholder="Leave empty to use the translated default"
-              aria-invalid={Boolean(errors["hero.tagline"])}
-            />
-            <span className="mt-2 block text-sm text-text-dim">
-              A custom tagline is shown in every language.
-            </span>
-            <FieldError message={errors["hero.tagline"]} />
-          </label>
+          <Field
+            label="Tagline (optional)"
+            error={errors["hero.tagline"]}
+            hint="A custom tagline is shown in every language."
+          >
+            {(control) => (
+              <input
+                {...control}
+                name="heroTagline"
+                defaultValue={settings.hero.tagline ?? ""}
+                placeholder="Leave empty to use the translated default"
+              />
+            )}
+          </Field>
         </Section>
 
         <Section title="Footer and contact">
-          <label className={labelClass}>
-            Booking and press email
-            <input
-              name="contactEmail"
-              type="email"
-              inputMode="email"
-              required
-              defaultValue={settings.footer.contactEmail}
-              className={inputClass("footer.contactEmail")}
-              aria-invalid={Boolean(errors["footer.contactEmail"])}
-            />
-            <FieldError message={errors["footer.contactEmail"]} />
-          </label>
-          <label className={labelClass}>
-            Footer tagline (optional)
-            <input
-              name="footerTagline"
-              defaultValue={settings.footer.tagline ?? ""}
-              className={inputClass("footer.tagline")}
-              placeholder="Leave empty to use the translated default"
-              aria-invalid={Boolean(errors["footer.tagline"])}
-            />
-            <FieldError message={errors["footer.tagline"]} />
-          </label>
+          <Field label="Booking and press email" error={errors["footer.contactEmail"]}>
+            {(control) => (
+              <input
+                {...control}
+                name="contactEmail"
+                type="email"
+                inputMode="email"
+                required
+                defaultValue={settings.footer.contactEmail}
+              />
+            )}
+          </Field>
+          <Field label="Footer tagline (optional)" error={errors["footer.tagline"]}>
+            {(control) => (
+              <input
+                {...control}
+                name="footerTagline"
+                defaultValue={settings.footer.tagline ?? ""}
+                placeholder="Leave empty to use the translated default"
+              />
+            )}
+          </Field>
         </Section>
 
         <Section
           title="Social links"
-          description="Shown in the header menu and footer. Leave a field empty to hide that link."
+          description="Shown in the mobile menu, the footer and the home page. Leave a field empty to hide that link."
         >
           {SOCIAL_PLATFORMS.map((platform) => {
             const key = `social:${platform}`;
             return (
-              <label key={platform} className={labelClass}>
-                {platform}
-                <input
-                  name={key}
-                  type="url"
-                  inputMode="url"
-                  spellCheck={false}
-                  defaultValue={
-                    settings.socials.find((social) => social.label === platform)?.href ?? ""
-                  }
-                  className={inputClass(key)}
-                  placeholder="https://..."
-                  aria-invalid={Boolean(errors[key])}
-                />
-                <FieldError message={errors[key]} />
-              </label>
+              <Field key={platform} label={platform} error={errors[key]}>
+                {(control) => (
+                  <input
+                    {...control}
+                    name={key}
+                    type="url"
+                    inputMode="url"
+                    spellCheck={false}
+                    defaultValue={
+                      settings.socials.find((social) => social.label === platform)?.href ?? ""
+                    }
+                    placeholder="https://..."
+                  />
+                )}
+              </Field>
             );
           })}
         </Section>

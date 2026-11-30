@@ -6,7 +6,7 @@ import type { Translations } from "@/i18n/translations";
 
 const TILTS = { left: "tilt-left", right: "tilt-right", none: "tilt-none" } as const;
 
-/** Taped zine card: product photo, name, tabular price and a red store link. */
+/** Taped zine card: product photo, name, tabular price and a red store link (or "Sold out"). */
 export function MerchCard({
   item,
   labels,
@@ -20,10 +20,13 @@ export function MerchCard({
   newTabLabel?: string;
   tilt?: keyof typeof TILTS;
 }) {
+  const isSoldOut = item.badge === "sold-out";
   const badgeLabel =
-    item.badge === "new" ? labels.badgeNew : item.badge === "sold-out" ? labels.badgeSoldOut : null;
+    item.badge === "new" ? labels.badgeNew : isSoldOut ? labels.badgeSoldOut : null;
+  // A sold-out card says so in its action slot, so the photo badge is visual only there.
   const badge = badgeLabel ? (
     <span
+      aria-hidden={isSoldOut ? true : undefined}
       className={`inline-block -rotate-3 px-2.5 py-1 text-sm font-bold ${
         item.badge === "new" ? "bg-red text-paper" : "bg-ink text-paper"
       }`}
@@ -70,7 +73,14 @@ export function MerchCard({
         {item.description ? (
           <p className="mt-3 break-words text-base leading-7 text-text-muted">{item.description}</p>
         ) : null}
-        {isHttpsUrl(item.href) ? (
+        {isSoldOut ? (
+          // Not a link: the store has nothing to sell. Same box as the button keeps cards aligned.
+          <div className="mt-auto pt-5">
+            <p className="flex min-h-12 w-full items-center justify-center border-2 border-dashed border-text px-5 py-2 text-lg leading-none font-bold text-text-muted">
+              {labels.badgeSoldOut}
+            </p>
+          </div>
+        ) : isHttpsUrl(item.href) ? (
           <div className="mt-auto pt-5">
             <a
               className="btn-zine-red w-full"

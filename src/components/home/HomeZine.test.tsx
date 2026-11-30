@@ -120,6 +120,8 @@ describe("HomeZine", () => {
     await renderHome();
     expect(screen.getAllByAltText(labels.home.photos.guitarist).length).toBeGreaterThan(0);
     expect(screen.getAllByAltText(labels.home.photos.drummer).length).toBeGreaterThan(0);
+    // Each shot is described once; the second copy of a photo is decorative.
+    expect(screen.getAllByAltText(labels.home.photos.guitarAndBass)).toHaveLength(1);
     for (const image of screen.getAllByRole("img")) {
       expect(image.getAttribute("alt")).not.toBeNull();
     }
@@ -184,10 +186,17 @@ describe("HomeZine", () => {
     );
   });
 
-  it("degrades to the no-shows state when show storage rejects", async () => {
+  it("says the shows didn't load when show storage rejects", async () => {
     getShowsMock.mockRejectedValue(new Error("blob down"));
     await renderHome();
-    expect(screen.getByRole("heading", { name: labels.home.noShowsTitle })).toBeInTheDocument();
+    const show = section("show") as HTMLElement;
+    expect(within(show).getByRole("heading", { name: labels.home.showsErrorTitle })).toBeVisible();
+    expect(show).toHaveTextContent(labels.home.showsErrorDescription);
+    expect(screen.queryByText(labels.home.noShowsTitle)).not.toBeInTheDocument();
+    expect(within(show).getByRole("link", { name: labels.home.allShowsCta })).toHaveAttribute(
+      "href",
+      "/shows",
+    );
   });
 
   it("renders up to three merch items and drops the block when storage rejects", async () => {

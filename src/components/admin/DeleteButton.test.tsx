@@ -22,13 +22,14 @@ describe("DeleteButton", () => {
     const submit = vi.fn();
     render(
       <form onSubmit={submit}>
-        <DeleteButton confirmMessage="Delete the show?" />
+        <DeleteButton itemName="Mercury Live" />
       </form>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(screen.getByRole("dialog", { name: "Delete permanently?" })).toBeInTheDocument();
-    expect(screen.getByText("Delete the show?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Mercury Live" }));
+    expect(screen.getByRole("dialog", { name: "Delete permanently?" })).toHaveAccessibleDescription(
+      "Delete Mercury Live? This cannot be undone.",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -39,11 +40,11 @@ describe("DeleteButton", () => {
     const submit = vi.fn((event: React.FormEvent) => event.preventDefault());
     render(
       <form onSubmit={submit}>
-        <DeleteButton />
+        <DeleteButton itemName="Mercury Live" />
       </form>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Mercury Live" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
 
     expect(submit).toHaveBeenCalledOnce();

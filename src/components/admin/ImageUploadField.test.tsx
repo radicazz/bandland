@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ImageUploadField } from "./ImageUploadField";
@@ -12,6 +12,7 @@ describe("ImageUploadField", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
   });
 
@@ -34,6 +35,15 @@ describe("ImageUploadField", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep photo" }));
     expect(container.querySelector('input[name="removeImage"]')).not.toBeInTheDocument();
     expect(onPreviewChange).toHaveBeenLastCalledWith(currentImageUrl);
+  });
+
+  it("describes the file input with its hint and error", () => {
+    render(<ImageUploadField label="Show photo" error="Upload failed." />);
+
+    const input = screen.getByLabelText("Choose a photo");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(/Upload failed\. JPEG, PNG, or WebP/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("previews a selected supported file", () => {

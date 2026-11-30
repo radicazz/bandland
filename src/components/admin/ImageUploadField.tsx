@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
+import { describedBy, FieldError } from "@/components/admin/FormControls";
 
 type ImageUploadFieldProps = {
   currentImageUrl?: string | undefined;
@@ -20,6 +21,8 @@ export function ImageUploadField({
   previewVariant = "landscape",
 }: ImageUploadFieldProps) {
   const inputId = useId();
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [removeCurrent, setRemoveCurrent] = useState(false);
@@ -52,9 +55,6 @@ export function ImageUploadField({
         <span className="text-sm font-semibold text-text">
           {fileName ?? (hasCurrent ? "Replace photo" : "Choose a photo")}
         </span>
-        <span className="mt-2 text-xs leading-5 text-text-muted">
-          JPEG, PNG, or WebP · maximum 10 MB · optimized by Vercel
-        </span>
         <input
           id={inputId}
           name="image"
@@ -62,6 +62,7 @@ export function ImageUploadField({
           accept="image/jpeg,image/png,image/webp"
           className="sr-only"
           aria-invalid={Boolean(error)}
+          aria-describedby={describedBy(Boolean(error) && errorId, hintId)}
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -80,11 +81,10 @@ export function ImageUploadField({
         />
       </label>
 
-      {error ? (
-        <p className="mt-2 text-xs text-highlight" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FieldError id={errorId} message={error} />
+      <p id={hintId} className="mt-2 text-xs leading-5 text-text-muted">
+        JPEG, PNG, or WebP · maximum 10 MB · optimized by Vercel
+      </p>
 
       {previewUrl ? (
         <div className={`mt-4 ${previewFrameClassName}`}>
@@ -111,7 +111,7 @@ export function ImageUploadField({
           </p>
           <button
             type="button"
-            className="min-h-10 border-2 border-text px-3 text-xs font-bold text-text hover:bg-text hover:text-bg"
+            className="min-h-11 min-w-11 border-2 border-text px-3 text-xs font-bold text-text hover:bg-text hover:text-bg"
             onClick={() =>
               setRemoveCurrent((current) => {
                 const nextValue = !current;

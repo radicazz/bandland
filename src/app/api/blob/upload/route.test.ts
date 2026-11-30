@@ -64,4 +64,34 @@ describe("Blob upload token route", () => {
       error: "Preview deployments are read-only",
     });
   });
+
+  it("answers malformed JSON with 400", async () => {
+    const response = await POST(
+      new Request("https://bandland.test/api/blob/upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.handleUpload).not.toHaveBeenCalled();
+  });
+
+  it("rejects paths outside the media folders", async () => {
+    mocks.handleUpload.mockImplementationOnce(async (options: HandleUploadOptions) => {
+      await options.onBeforeGenerateToken("content/production/shows.json", null, false);
+      return { type: "blob.generate-client-token", clientToken: "never" };
+    });
+    const response = await POST(uploadRequest());
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Invalid upload location" });
+  });
+
+  it("does not echo internal error messages", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    mocks.handleUpload.mockRejectedValueOnce(new Error("token vercel_blob_rw_secret is invalid"));
+    const response = await POST(uploadRequest());
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Upload request failed" });
+  });
 });

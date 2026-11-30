@@ -1,0 +1,148 @@
+<!doctype html>
+<!--
+  Source of the link preview image (src/app/opengraph-image.jpg, 1200x630).
+  It uses the site's own stylesheets and photos, so re-render it after the look changes.
+  Needs network access for the Google Fonts. From the repo root:
+
+    chromium --headless=new --hide-scrollbars --window-size=1200,630 \
+      --virtual-time-budget=10000 --screenshot=/tmp/share-card.png \
+      "file://$PWD/scripts/share-card.html"
+    magick /tmp/share-card.png -strip -interlace Plane -sampling-factor 4:2:0 \
+      -quality 82 src/app/opengraph-image.jpg
+
+  Keep the file under 300 KB (WhatsApp skips large previews), and keep the alt text in
+  src/app/opengraph-image.alt.txt in step with what the card shows.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Share card</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Grenze+Gotisch:wght@700&display=block"
+    />
+    <link rel="stylesheet" href="../src/app/globals.css" />
+    <link rel="stylesheet" href="../src/components/home/home.module.css" />
+    <style>
+      :root {
+        --font-sans: "Geist", sans-serif;
+        --font-geist-sans: "Geist";
+        --font-bandland-gothic: "Grenze Gotisch";
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+      }
+
+      .sheet {
+        position: absolute;
+        inset: 0 -8px 52px 580px;
+      }
+
+      .scrap {
+        position: absolute;
+        top: 34px;
+        right: -24px;
+        width: 380px;
+        height: 64px;
+        rotate: -8deg;
+        --fill: var(--paper-2);
+      }
+
+      .copy {
+        position: absolute;
+        top: 92px;
+        left: 60px;
+        z-index: 1;
+      }
+
+      .copy .wordmark {
+        margin-left: -8px;
+        font-size: 224px;
+      }
+
+      .tagline {
+        width: 580px;
+        margin-top: 70px;
+        color: var(--text-muted);
+        font-size: 35px;
+        font-weight: 600;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+      }
+
+      .hero {
+        position: absolute;
+        top: 36px;
+        left: 700px;
+        width: 308px;
+        rotate: -3deg;
+      }
+
+      .hero div {
+        aspect-ratio: 2 / 3;
+      }
+
+      .hero img,
+      .second img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .second {
+        position: absolute;
+        top: 286px;
+        left: 932px;
+        width: 236px;
+      }
+
+      .photo-frame.second img {
+        aspect-ratio: 1;
+      }
+
+      .strip {
+        position: absolute;
+        inset: auto 0 0;
+        z-index: 2;
+      }
+
+      .card .fret-strip {
+        --fret: 6rem;
+        height: 3.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card paper-grain">
+      <div class="sheet panel-red paper-grain torn-diag"></div>
+      <div class="scrap paper-grain torn-bottom"></div>
+      <div class="copy">
+        <h1 class="wordmark">schmät</h1>
+        <p class="tagline">Loud guitars. Afrikaans lyrics. Skollie spirit.</p>
+      </div>
+      <div class="hero">
+        <div class="tornPhoto halftone">
+          <div><img src="../public/photos/02-guitarist-tall.webp" alt="" /></div>
+        </div>
+      </div>
+      <div class="photo-frame tilt-right second">
+        <img src="../public/photos/01-guitar-bass-square.webp" alt="" />
+      </div>
+      <div class="strip"><div class="fret-strip"></div></div>
+    </div>
+  </body>
+</html>

@@ -16,21 +16,21 @@ const labels = {
 };
 
 describe("PlayButton", () => {
-  it("toggles pressed state, label and the status line", () => {
+  it("toggles its label (not aria-pressed) and the status line", () => {
     render(
       <PlaybackProvider createDriver={() => createSimulatedPlayback()}>
         <PlayButton labels={labels} track="Engel" />
       </PlaybackProvider>,
     );
     const play = screen.getByRole("button", { name: "Play" });
-    expect(play.getAttribute("aria-pressed")).toBe("false");
+    expect(play.hasAttribute("aria-pressed")).toBe(false);
     expect(screen.getByText("Song: Engel")).toBeTruthy();
     fireEvent.click(play);
     const pause = screen.getByRole("button", { name: "Pause" });
-    expect(pause.getAttribute("aria-pressed")).toBe("true");
+    expect(pause.hasAttribute("aria-pressed")).toBe(false);
     expect(screen.getByText("Now playing: Engel")).toBeTruthy();
     fireEvent.click(pause);
-    expect(screen.getByRole("button", { name: "Play" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
   });
 
   it("shows the error line when the track fails", () => {
@@ -73,7 +73,7 @@ describe("PlayButton", () => {
     expect(play.id).toBe("featured-track-play");
     expect(screen.getByTestId("beside")).toBeTruthy();
     fireEvent.click(play);
-    expect(screen.getByRole("button", { name: "Pause" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(screen.getByText("Now playing: Engel")).toBeTruthy();
   });
 });

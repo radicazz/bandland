@@ -80,7 +80,7 @@ Pseudo-elements do not render on `<img>`, which is why `.halftone` and `.photo-f
 
 ## Photos
 
-Use real band photos only, never generated imagery. `public/photos/` holds processed copies of `public/slideshow/*`: high-contrast black and white with a little halftone and grain, in wide and tall crops (plus a square guitar-and-bass crop). The originals stay untouched as the OG/Twitter images.
+Use real band photos only, never generated imagery. `public/photos/` holds processed copies of `public/slideshow/*`: high-contrast black and white with a little halftone and grain, in wide and tall crops (plus a square guitar-and-bass crop). The originals stay untouched. The link preview card (`src/app/opengraph-image.jpg`) is rendered from `scripts/share-card.html` using the same styles and photos.
 
 - `01-guitar-bass-{wide,tall,square}.webp`: guitarist and red-haired bassist, with the bass neck in front.
 - `02-guitarist-{wide,tall}.webp`: headbanging guitarist, guitar in hand. This is the hero shot.
@@ -106,3 +106,7 @@ The photos are already processed, so use them as they are, or inside `.photo-fra
 - Form controls have a 2px ink border; an invalid one turns red.
 - Active and selected states are solid red or ink with paper text. Do not tint behind red text: it drops the contrast below AA.
 - No torn edges, tilts or halftone around forms.
+
+## Player bar contrast
+
+The bar is 92% `--surface`. Worst case behind it is an ink area: time text (`--ink-2`) 7.42:1, unfilled slider track (`--ink-3`) 4.64:1, ink text 11.76:1. Red is not used as text on the bar. Sliders are 24px tall, 44px on touch screens.

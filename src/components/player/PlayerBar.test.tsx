@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatTime } from "./formatTime";
 import { PlayerBar } from "./PlayerBar";
 import { PlaybackProvider, usePlayback } from "@/components/player/PlaybackProvider";
-import { createSimulatedPlayback, type PlaybackSignal } from "@/components/player/playback";
+import { PlayButton } from "@/components/player/PlayButton";
+import {
+  createSimulatedPlayback,
+  type PlaybackSignal,
+  type PlaybackStatus,
+} from "@/components/player/playback";
 import { translations } from "@/i18n/translations";
 import { memoryStorage } from "@/test/memoryStorage";
 
@@ -54,6 +59,76 @@ function renderBar(createDriver: () => PlaybackSignal = () => createSimulatedPla
 
 const region = () => screen.queryByRole("region", { name: labels.region });
 
+/** A simulated driver whose status the test can set (loading and error are not simulated). */
+function withStatus(initial: PlaybackStatus) {
+  const driver = createSimulatedPlayback();
+  const listeners = new Set<() => void>();
+  let status = initial;
+  const signal: PlaybackSignal = Object.create(driver, {
+    status: { get: () => status },
+    subscribe: {
+      value: (listener: () => void) => {
+        listeners.add(listener);
+        const off = driver.subscribe(listener);
+        return () => {
+          listeners.delete(listener);
+          off();
+        };
+      },
+    },
+  });
+  return {
+    signal,
+    setStatus(next: PlaybackStatus) {
+      status = next;
+      act(() => {
+        for (const listener of [...listeners]) listener();
+      });
+    },
+  };
+}
+
+const trackLabels = translations.en.home.track;
+
+type FakeSession = {
+  metadata: { title: string; artist: string; artwork: MediaImage[] } | null;
+  playbackState: string;
+  handlers: Map<string, ((details: Record<string, unknown>) => void) | null>;
+  setActionHandler: (
+    action: string,
+    handler: ((details: Record<string, unknown>) => void) | null,
+  ) => void;
+  setPositionState: ReturnType<typeof vi.fn>;
+};
+
+function installMediaSession(): FakeSession {
+  const session: FakeSession = {
+    metadata: null,
+    playbackState: "none",
+    handlers: new Map(),
+    setActionHandler(action, handler) {
+      if (action === "skipad") throw new TypeError("unsupported");
+      session.handlers.set(action, handler);
+    },
+    setPositionState: vi.fn(),
+  };
+  Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+  vi.stubGlobal(
+    "MediaMetadata",
+    class {
+      title: string;
+      artist: string;
+      artwork: MediaImage[];
+      constructor(init: { title: string; artist: string; artwork: MediaImage[] }) {
+        this.title = init.title;
+        this.artist = init.artist;
+        this.artwork = init.artwork;
+      }
+    },
+  );
+  return session;
+}
+
 describe("PlayerBar", () => {
   it("renders nothing before playback has started", () => {
     const { container } = renderBar();
@@ -78,15 +153,64 @@ describe("PlayerBar", () => {
     expect(screen.getByRole("button", { name: labels.pause })).toBeInTheDocument();
   });
 
-  it("mute button flips aria-pressed and label", () => {
+  it("play/pause swaps its label only, without aria-pressed", () => {
+    const { play } = renderBar();
+    play();
+    expect(screen.getByRole("button", { name: labels.pause })).not.toHaveAttribute("aria-pressed");
+  });
+
+  it("mute button keeps its label and flips aria-pressed", () => {
     const { play, signal } = renderBar();
     play();
     const mute = screen.getByRole("button", { name: labels.mute });
     expect(mute).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mute);
     expect(signal().muted).toBe(true);
-    const unmute = screen.getByRole("button", { name: labels.unmute });
-    expect(unmute).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: labels.mute })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("shows loading and error status in a polite live region", () => {
+    const controlled = withStatus("playing");
+    const { play } = renderBar(() => controlled.signal);
+    play();
+    const live = region()?.querySelector("[aria-live]");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live?.textContent).toBe("");
+    controlled.setStatus("loading");
+    expect(live).toHaveTextContent(labels.loading);
+    controlled.setStatus("error");
+    expect(live).toHaveTextContent(labels.error);
+    controlled.setStatus("playing");
+    expect(live?.textContent).toBe("");
+  });
+
+  it("stays quiet while the hero Play button announces the same status", () => {
+    const controlled = withStatus("playing");
+    let signal: PlaybackSignal | null = null;
+    function Probe() {
+      const current = usePlayback();
+      useEffect(() => {
+        signal = current;
+      }, [current]);
+      return null;
+    }
+    const { unmount } = render(
+      <PlaybackProvider createDriver={() => controlled.signal}>
+        <Probe />
+        <PlayButton labels={trackLabels} variant="zine" />
+        <PlayerBar labels={labels} />
+      </PlaybackProvider>,
+    );
+    act(() => signal?.toggle());
+    controlled.setStatus("error");
+    const live = region()?.querySelector("[aria-live]");
+    expect(live).toHaveAttribute("aria-live", "off");
+    // The status is still visible in the bar.
+    expect(live).toHaveTextContent(labels.error);
+    unmount();
   });
 
   it("volume slider calls setVolume with the slider value / 100", () => {
@@ -178,9 +302,80 @@ describe("PlayerBar", () => {
   it("reserves its height at the bottom of the page while shown", () => {
     const { play } = renderBar();
     play();
-    expect(document.body.style.getPropertyValue("--player-clear")).toMatch(/px$/);
+    // On <html>, so the scroll root's scroll-padding can read it too.
+    const root = document.documentElement.style;
+    expect(root.getPropertyValue("--player-clear")).toMatch(/px$/);
     fireEvent.click(screen.getByRole("button", { name: labels.close }));
-    expect(document.body.style.getPropertyValue("--player-clear")).toBe("");
+    expect(root.getPropertyValue("--player-clear")).toBe("");
+  });
+
+  describe("media session", () => {
+    afterEach(() => {
+      delete (navigator as unknown as { mediaSession?: unknown }).mediaSession;
+    });
+
+    it("publishes metadata, state and controls while the bar is shown, and clears them on close", () => {
+      const session = installMediaSession();
+      const { play, signal } = renderBar();
+      expect(session.metadata).toBeNull();
+      play();
+      expect(session.metadata?.title).toBe("Engel uit die Hemel");
+      expect(session.metadata?.artist).toBe("schmät");
+      expect(session.metadata?.artwork[0]?.src).toMatch(/^\/photos\/.+\.webp$/);
+      expect(session.playbackState).toBe("playing");
+      for (const action of ["play", "pause", "stop", "seekto", "seekbackward", "seekforward"]) {
+        expect(session.handlers.get(action)).toEqual(expect.any(Function));
+      }
+
+      act(() => session.handlers.get("pause")?.({ action: "pause" }));
+      expect(signal().playing).toBe(false);
+      expect(session.playbackState).toBe("paused");
+      act(() => session.handlers.get("pause")?.({ action: "pause" }));
+      expect(signal().playing).toBe(false);
+      act(() => session.handlers.get("play")?.({ action: "play" }));
+      act(() => session.handlers.get("play")?.({ action: "play" }));
+      expect(signal().playing).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: labels.close }));
+      expect(session.metadata).toBeNull();
+      expect(session.playbackState).toBe("none");
+      for (const action of ["play", "pause", "stop", "seekto", "seekbackward", "seekforward"]) {
+        expect(session.handlers.get(action)).toBeNull();
+      }
+    });
+
+    it("seeks from system controls and reports the position", () => {
+      const session = installMediaSession();
+      const driver = createSimulatedPlayback();
+      const seekSpy = vi.fn();
+      const timed: PlaybackSignal = Object.create(driver, {
+        currentTime: { get: () => 62 },
+        duration: { get: () => 187 },
+        seek: { value: seekSpy },
+      });
+      const { play } = renderBar(() => timed);
+      play();
+      expect(session.setPositionState).toHaveBeenCalledWith({
+        duration: 187,
+        playbackRate: 1,
+        position: 62,
+      });
+      act(() => session.handlers.get("seekto")?.({ action: "seekto", seekTime: 100 }));
+      expect(seekSpy).toHaveBeenLastCalledWith(100);
+      act(() => session.handlers.get("seekforward")?.({ action: "seekforward" }));
+      expect(seekSpy).toHaveBeenLastCalledWith(72);
+      act(() => session.handlers.get("seekbackward")?.({ action: "seekbackward", seekOffset: 30 }));
+      expect(seekSpy).toHaveBeenLastCalledWith(32);
+      act(() => session.handlers.get("stop")?.({ action: "stop" }));
+      expect(timed.playing).toBe(false);
+      expect(seekSpy).toHaveBeenLastCalledWith(0);
+    });
+
+    it("works without Media Session support", () => {
+      const { play } = renderBar();
+      expect(() => play()).not.toThrow();
+      expect(region()).toBeInTheDocument();
+    });
   });
 });
 

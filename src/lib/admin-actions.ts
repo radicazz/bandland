@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -13,11 +13,23 @@ import {
   SOCIAL_PLATFORMS,
   type MerchItem,
   type Show,
+  type SiteSettings,
 } from "@/content/schema";
 import type { AdminFormState } from "@/lib/admin-form-state";
-import { appendAuditEntry, mutateMerch, mutateSettings, mutateShows } from "@/lib/content-store";
+import {
+  appendAuditEntry,
+  ContentConflictError,
+  mutateMerch,
+  mutateSettings,
+  mutateShows,
+} from "@/lib/content-store";
 import { MediaValidationError, validateManagedMedia } from "@/lib/media-store";
 import { isReadOnlyDeployment } from "@/lib/runtime-environment";
+import { getResolvedHasHappened } from "@/lib/shows";
+
+type ContentEntity = "shows" | "merch" | "settings";
+
+const STALE_VERSION_MESSAGE = "This changed since you opened it. Reload the page and try again.";
 
 function normalizeInput(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() : "";
@@ -30,6 +42,19 @@ function optionalInput(value: FormDataEntryValue | null) {
 
 function booleanInput(value: FormDataEntryValue | null) {
   return value !== null;
+}
+
+/**
+ * The version the edit form was opened with: the record's `updatedAt`, or for settings
+ * `settings.updatedAt ?? ""`. Null when the form did not send one.
+ */
+function versionInput(formData: FormData) {
+  const value = formData.get("version");
+  return typeof value === "string" ? value.trim() : null;
+}
+
+function staleVersionState(): AdminFormState {
+  return { status: "error", message: STALE_VERSION_MESSAGE };
 }
 
 function getUploadedImageUrl(formData: FormData) {
@@ -66,7 +91,7 @@ async function logAudit({
   details,
 }: {
   action: "create" | "update" | "delete";
-  entity: "shows" | "merch" | "settings";
+  entity: ContentEntity;
   entityId: string;
   details?: string;
 }) {
@@ -85,7 +110,26 @@ async function logAudit({
   }
 }
 
+/** Refreshes the cached content and the public pages that show it. */
+function revalidateContent(entity: ContentEntity) {
+  updateTag(entity);
+  if (entity === "settings") {
+    // Settings feed the root layout (header, footer, socials), so refresh every page.
+    revalidatePath("/", "layout");
+    return;
+  }
+  revalidatePath("/");
+  revalidatePath(entity === "shows" ? "/shows" : "/merch");
+}
+
 function storageErrorState(error: unknown): AdminFormState {
+  if (error instanceof ContentConflictError) {
+    console.error("[Admin] Gave up saving after repeated conflicts", error);
+    return {
+      status: "error",
+      message: "Someone else was saving a change at the same moment. Try again.",
+    };
+  }
   if (error instanceof MediaValidationError) {
     return {
       status: "error",
@@ -145,7 +189,12 @@ export async function createShowAction(
   };
 
   try {
-    await mutateShows((shows) => ({ data: [...shows, nextShow], result: undefined }));
+    // Skips the append if a replayed write already stored this show.
+    await mutateShows((shows) =>
+      shows.some((show) => show.id === nextShow.id)
+        ? { data: shows, result: undefined }
+        : { data: [...shows, nextShow], result: undefined },
+    );
   } catch (error) {
     return storageErrorState(error);
   }
@@ -156,7 +205,7 @@ export async function createShowAction(
     entityId: nextShow.id,
     details: JSON.stringify({ after: nextShow }),
   });
-  updateTag("shows");
+  revalidateContent("shows");
   redirect("/admin/shows?saved=created");
 }
 
@@ -169,10 +218,12 @@ export async function updateShowAction(
   if (blocked) return blocked;
 
   const id = normalizeInput(formData.get("id"));
+  const version = versionInput(formData);
   const uploadedImageUrl = getUploadedImageUrl(formData);
   if (!id) {
     return { status: "error", message: "Show ID is missing." };
   }
+  if (version === null) return staleVersionState();
 
   const parsed = showInputSchema.safeParse({
     date: normalizeInput(formData.get("date")),
@@ -201,58 +252,87 @@ export async function updateShowAction(
   }
 
   const shouldRemoveImage = booleanInput(formData.get("removeImage"));
+  const updatedAt = new Date().toISOString();
+  let change: { before: Show; after: Show } | undefined;
   try {
-    const result = await mutateShows((shows) => {
+    const outcome = await mutateShows((shows) => {
       const index = shows.findIndex((show) => show.id === id);
-      const before = shows[index];
-      if (!before) return { data: shows, result: null };
+      const current = shows[index];
+      if (!current) return { data: shows, result: "not-found" as const };
+      // A retried write that already landed: the stored copy is the one we stamped.
+      if (change && current.updatedAt === updatedAt)
+        return { data: shows, result: "saved" as const };
+      if (current.updatedAt !== version) return { data: shows, result: "stale" as const };
 
-      const after: Show = { ...before, ...parsed.data, updatedAt: new Date().toISOString() };
+      const after: Show = { ...current, ...parsed.data, updatedAt };
+      // Older data stored a date-derived "happened" flag. Moving the show to a new,
+      // upcoming date clears it, even though the edit form re-posts it ticked.
+      const dateChanged = Date.parse(after.date) !== Date.parse(current.date);
+      if (
+        dateChanged &&
+        current.hasHappened === true &&
+        !getResolvedHasHappened({ date: after.date })
+      ) {
+        after.hasHappened = false;
+      }
       if (imageUrl) after.imageUrl = imageUrl;
       else if (shouldRemoveImage) delete after.imageUrl;
 
+      change = { before: current, after };
       const next = [...shows];
       next[index] = after;
-      return { data: next, result: { before, after } };
+      return { data: next, result: "saved" as const };
     });
 
-    if (!result) {
+    if (outcome === "not-found") {
       return { status: "error", message: "Show not found." };
     }
-
-    await logAudit({
-      action: "update",
-      entity: "shows",
-      entityId: id,
-      details: JSON.stringify(result),
-    });
+    if (outcome === "stale") return staleVersionState();
   } catch (error) {
     return storageErrorState(error);
   }
 
-  updateTag("shows");
+  await logAudit({
+    action: "update",
+    entity: "shows",
+    entityId: id,
+    details: JSON.stringify(change),
+  });
+  revalidateContent("shows");
   redirect("/admin/shows?saved=updated");
 }
 
-export async function deleteShowAction(formData: FormData) {
+export async function deleteShowAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  if (isReadOnlyDeployment()) return;
+  if (isReadOnlyDeployment()) redirect("/admin/shows?error=read-only");
   const id = normalizeInput(formData.get("id"));
-  if (!id) return;
+  if (!id) redirect("/admin/shows?error=delete-failed");
 
-  const removed = await mutateShows((shows) => {
-    const item = shows.find((show) => show.id === id);
-    return { data: shows.filter((show) => show.id !== id), result: item };
-  });
-  if (!removed) return;
+  let removed: Show | undefined;
+  let failed = false;
+  try {
+    await mutateShows((shows) => {
+      const item = shows.find((show) => show.id === id);
+      if (!item) return { data: shows, result: undefined };
+      removed = item;
+      return { data: shows.filter((show) => show.id !== id), result: undefined };
+    });
+  } catch (error) {
+    console.error("[Admin] Unable to delete show", error);
+    failed = true;
+  }
+  // redirect() throws, so it stays outside the try block.
+  if (failed) redirect("/admin/shows?error=delete-failed");
 
-  await logAudit({
-    action: "delete",
-    entity: "shows",
-    entityId: id,
-    details: JSON.stringify({ before: removed }),
-  });
-  updateTag("shows");
+  if (removed) {
+    await logAudit({
+      action: "delete",
+      entity: "shows",
+      entityId: id,
+      details: JSON.stringify({ before: removed }),
+    });
+  }
+  revalidateContent("shows");
   redirect("/admin/shows?saved=deleted");
 }
 
@@ -297,7 +377,12 @@ export async function createMerchAction(
   };
 
   try {
-    await mutateMerch((items) => ({ data: [...items, nextItem], result: undefined }));
+    // Skips the append if a replayed write already stored this item.
+    await mutateMerch((items) =>
+      items.some((item) => item.id === nextItem.id)
+        ? { data: items, result: undefined }
+        : { data: [...items, nextItem], result: undefined },
+    );
   } catch (error) {
     return storageErrorState(error);
   }
@@ -308,7 +393,7 @@ export async function createMerchAction(
     entityId: nextItem.id,
     details: JSON.stringify({ after: nextItem }),
   });
-  updateTag("merch");
+  revalidateContent("merch");
   redirect("/admin/merch?saved=created");
 }
 
@@ -321,10 +406,12 @@ export async function updateMerchAction(
   if (blocked) return blocked;
 
   const id = normalizeInput(formData.get("id"));
+  const version = versionInput(formData);
   const uploadedImageUrl = getUploadedImageUrl(formData);
   if (!id) {
     return { status: "error", message: "Merch ID is missing." };
   }
+  if (version === null) return staleVersionState();
 
   const parsed = merchInputSchema.safeParse({
     name: normalizeInput(formData.get("name")),
@@ -349,69 +436,94 @@ export async function updateMerchAction(
   }
 
   const shouldRemoveImage = booleanInput(formData.get("removeImage"));
+  const updatedAt = new Date().toISOString();
+  let change: { before: MerchItem; after: MerchItem } | undefined;
   try {
-    const result = await mutateMerch((items) => {
+    const outcome = await mutateMerch((items) => {
       const index = items.findIndex((item) => item.id === id);
-      const before = items[index];
-      if (!before) return { data: items, result: null };
+      const current = items[index];
+      if (!current) return { data: items, result: "not-found" as const };
+      // A retried write that already landed: the stored copy is the one we stamped.
+      if (change && current.updatedAt === updatedAt)
+        return { data: items, result: "saved" as const };
+      if (current.updatedAt !== version) return { data: items, result: "stale" as const };
 
-      const after: MerchItem = { ...before, ...parsed.data, updatedAt: new Date().toISOString() };
+      const after: MerchItem = { ...current, ...parsed.data, updatedAt };
       if (!parsed.data.badge) delete after.badge;
+      if (!parsed.data.description) delete after.description;
       if (imageUrl) after.imageUrl = imageUrl;
       else if (shouldRemoveImage) delete after.imageUrl;
 
+      change = { before: current, after };
       const next = [...items];
       next[index] = after;
-      return { data: next, result: { before, after } };
+      return { data: next, result: "saved" as const };
     });
 
-    if (!result) {
+    if (outcome === "not-found") {
       return { status: "error", message: "Merch item not found." };
     }
-
-    await logAudit({
-      action: "update",
-      entity: "merch",
-      entityId: id,
-      details: JSON.stringify(result),
-    });
+    if (outcome === "stale") return staleVersionState();
   } catch (error) {
     return storageErrorState(error);
   }
 
-  updateTag("merch");
+  await logAudit({
+    action: "update",
+    entity: "merch",
+    entityId: id,
+    details: JSON.stringify(change),
+  });
+  revalidateContent("merch");
   redirect("/admin/merch?saved=updated");
 }
 
-export async function deleteMerchAction(formData: FormData) {
+export async function deleteMerchAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  if (isReadOnlyDeployment()) return;
+  if (isReadOnlyDeployment()) redirect("/admin/merch?error=read-only");
   const id = normalizeInput(formData.get("id"));
-  if (!id) return;
+  if (!id) redirect("/admin/merch?error=delete-failed");
 
-  const removed = await mutateMerch((items) => {
-    const item = items.find((entry) => entry.id === id);
-    return { data: items.filter((entry) => entry.id !== id), result: item };
-  });
-  if (!removed) return;
+  let removed: MerchItem | undefined;
+  let failed = false;
+  try {
+    await mutateMerch((items) => {
+      const item = items.find((entry) => entry.id === id);
+      if (!item) return { data: items, result: undefined };
+      removed = item;
+      return { data: items.filter((entry) => entry.id !== id), result: undefined };
+    });
+  } catch (error) {
+    console.error("[Admin] Unable to delete merch item", error);
+    failed = true;
+  }
+  // redirect() throws, so it stays outside the try block.
+  if (failed) redirect("/admin/merch?error=delete-failed");
 
-  await logAudit({
-    action: "delete",
-    entity: "merch",
-    entityId: id,
-    details: JSON.stringify({ before: removed }),
-  });
-  updateTag("merch");
+  if (removed) {
+    await logAudit({
+      action: "delete",
+      entity: "merch",
+      entityId: id,
+      details: JSON.stringify({ before: removed }),
+    });
+  }
+  revalidateContent("merch");
   redirect("/admin/merch?saved=deleted");
 }
 
 const SETTINGS_ENTITY_ID = "00000000-0000-4000-8000-000000000001";
 
-function parseWidgetsInput(value: FormDataEntryValue | null): unknown {
+const WIDGETS_UNREADABLE = "The widget layout could not be read. Reload the page and try again.";
+
+function parseWidgetsInput(
+  value: FormDataEntryValue | null,
+): { ok: true; value: unknown } | { ok: false } {
+  if (typeof value !== "string") return { ok: false };
   try {
-    return typeof value === "string" ? JSON.parse(value) : [];
+    return { ok: true, value: JSON.parse(value) };
   } catch {
-    return [];
+    return { ok: false };
   }
 }
 
@@ -423,6 +535,18 @@ export async function updateSettingsAction(
   const blocked = readOnlyState();
   if (blocked) return blocked;
 
+  const version = versionInput(formData);
+  if (version === null) return staleVersionState();
+
+  const widgets = parseWidgetsInput(formData.get("widgets"));
+  if (!widgets.ok) {
+    return {
+      status: "error",
+      message: "Please correct the highlighted fields.",
+      fieldErrors: { widgets: WIDGETS_UNREADABLE },
+    };
+  }
+
   const socials = SOCIAL_PLATFORMS.flatMap((label) => {
     const href = optionalInput(formData.get(`social:${label}`));
     return href ? [{ label, href }] : [];
@@ -430,7 +554,7 @@ export async function updateSettingsAction(
 
   const parsed = siteSettingsSchema.safeParse({
     hero: { tagline: optionalInput(formData.get("heroTagline")) },
-    widgets: parseWidgetsInput(formData.get("widgets")),
+    widgets: widgets.value,
     release: {
       title: normalizeInput(formData.get("releaseTitle")),
       description: optionalInput(formData.get("releaseDescription")),
@@ -457,8 +581,22 @@ export async function updateSettingsAction(
     return { status: "error", message: "Please correct the highlighted fields.", fieldErrors };
   }
 
+  const updatedAt = new Date().toISOString();
+  let change: { before: SiteSettings; after: SiteSettings } | undefined;
   try {
-    await mutateSettings(() => ({ data: parsed.data, result: undefined }));
+    const outcome = await mutateSettings((current) => {
+      // A retried write that already landed: the stored copy is the one we stamped.
+      if (change && current.updatedAt === updatedAt) {
+        return { data: current, result: "saved" as const };
+      }
+      if ((current.updatedAt ?? "") !== version) {
+        return { data: current, result: "stale" as const };
+      }
+      const after: SiteSettings = { ...parsed.data, updatedAt };
+      change = { before: current, after };
+      return { data: after, result: "saved" as const };
+    });
+    if (outcome === "stale") return staleVersionState();
   } catch (error) {
     return storageErrorState(error);
   }
@@ -467,7 +605,8 @@ export async function updateSettingsAction(
     action: "update",
     entity: "settings",
     entityId: SETTINGS_ENTITY_ID,
+    details: JSON.stringify(change),
   });
-  updateTag("settings");
+  revalidateContent("settings");
   redirect("/admin/settings?saved=updated");
 }

@@ -1,6 +1,6 @@
 export const site = {
   name: "schmät",
-  description: "Music, live shows, and merch from Schmät.",
+  description: "Music, live shows, and merch from schmät.",
   latestRelease: {
     title: "Pappa soek 'n Porsche",
     href: "https://tr.ee/7KaRvTpbLN",
@@ -14,10 +14,10 @@ export const site = {
     src: "/audio/engel-uit-die-hemel.mp3",
   },
 
-  // Add your booking/press contact email here
-  contactEmail: "info@bandland.com",
+  // Booking and press fallback when site settings cannot be read.
+  contactEmail: "info@schmat.co.za",
 
-  // Social media links - set href to null or remove entries you don't need
+  // Fallback socials when site settings cannot be read.
   socials: [
     { label: "Instagram", href: "https://www.instagram.com/schmatorkes/" },
     { label: "Spotify", href: "https://open.spotify.com/artist/6RLhhMPYSX1pCcFUijZi42" },

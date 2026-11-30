@@ -92,6 +92,7 @@ describe("ShowForm", () => {
 
     const checkbox = screen.getByRole("checkbox", { name: /already happened/i });
     expect(checkbox).not.toBeChecked();
+    expect(document.querySelector('input[name="version"]')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/time frame/i)).toHaveValue("");
     expect(screen.getByLabelText(/online price/i)).toHaveValue("");
     expect(screen.getByLabelText(/door price/i)).toHaveValue("");
@@ -110,10 +111,69 @@ describe("ShowForm", () => {
 
     const checkbox = screen.getByRole("checkbox", { name: /already happened/i });
     expect(checkbox).toBeChecked();
+    expect(document.querySelector('input[name="version"]')).toHaveValue(baseShow.updatedAt);
     expect(screen.getByLabelText(/time frame/i)).toHaveValue("6pm - late");
     expect(screen.getByLabelText(/online price/i)).toHaveValue("R180");
     expect(screen.getByLabelText(/door price/i)).toHaveValue("R220");
     expect(screen.getByLabelText(/general price/i)).toHaveValue("R200");
+  });
+
+  it("leaves the manual tick off for a past show that was never ticked", () => {
+    render(
+      <ShowForm
+        action={noopAction}
+        labels={translations.en.shows}
+        locale="en"
+        submitLabel="Save changes"
+        initialValues={{ ...baseShow, date: "2020-03-15T20:00:00+02:00", hasHappened: false }}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: /already happened/i })).not.toBeChecked();
+  });
+
+  it("links field errors to their inputs and announces only the form message", async () => {
+    const action = vi.fn(async () => ({
+      status: "error" as const,
+      message: "Please correct the highlighted fields.",
+      fieldErrors: { date: "Bad date", venue: "Bad venue", city: "Bad city" },
+    }));
+    render(
+      <ShowForm
+        action={action}
+        labels={translations.en.shows}
+        locale="en"
+        submitLabel="Save changes"
+        initialValues={baseShow}
+      />,
+    );
+    fireEvent.submit(screen.getByRole("button", { name: "Save changes" }).closest("form")!);
+    await screen.findByText("Bad venue");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByLabelText("Venue")).toHaveAccessibleName("Venue");
+    expect(screen.getByLabelText("Venue")).toHaveAccessibleDescription("Bad venue");
+    for (const label of ["Date", "Time"]) {
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription(/Bad date Timezone: SAST/);
+    }
+  });
+
+  it("shows and focuses a save conflict that has no field errors", async () => {
+    const message = "This show changed since you opened it. Reload and try again.";
+    const action = vi.fn(async () => ({ status: "error" as const, message }));
+    render(
+      <ShowForm
+        action={action}
+        labels={translations.en.shows}
+        locale="en"
+        submitLabel="Save changes"
+        initialValues={baseShow}
+      />,
+    );
+    fireEvent.submit(screen.getByRole("button", { name: "Save changes" }).closest("form")!);
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
   });
 
   it("updates the public show card preview while fields change", () => {

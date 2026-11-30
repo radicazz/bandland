@@ -149,6 +149,8 @@ describe("createAudioPlayback", () => {
   class FakeAudio {
     static instances: FakeAudio[] = [];
     static failPlay = false;
+    /** Overrides play() when set (pending or custom rejections). */
+    static playImpl: (() => Promise<void>) | null = null;
     preload = "";
     src = "";
     currentTime = 0;
@@ -163,21 +165,41 @@ describe("createAudioPlayback", () => {
     addEventListener(type: string, listener: Listener) {
       this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
     }
+    removeEventListener(type: string, listener: Listener) {
+      this.listeners.set(
+        type,
+        (this.listeners.get(type) ?? []).filter((entry) => entry !== listener),
+      );
+    }
     emit(type: string) {
       for (const listener of this.listeners.get(type) ?? []) listener();
     }
     play() {
       this.played += 1;
+      if (FakeAudio.playImpl) return FakeAudio.playImpl();
       return FakeAudio.failPlay ? Promise.reject(new Error("blocked")) : Promise.resolve();
     }
-    pause() {}
-    load() {}
+    pause() {
+      this.paused += 1;
+    }
+    paused = 0;
+    loads = 0;
+    load() {
+      this.loads += 1;
+      this.currentTime = 0;
+      this.emit("emptied");
+    }
     removeAttribute() {}
   }
+
+  const flush = async () => {
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  };
 
   beforeEach(() => {
     FakeAudio.instances = [];
     FakeAudio.failPlay = false;
+    FakeAudio.playImpl = null;
     vi.stubGlobal("Audio", FakeAudio);
     vi.stubGlobal("AudioContext", undefined);
     vi.stubGlobal("localStorage", memoryStorage());
@@ -354,6 +376,103 @@ describe("createAudioPlayback", () => {
     playback.dispose();
   });
 
+  it("ignores AbortError rejections (play interrupted by pause or load)", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    FakeAudio.playImpl = () => Promise.reject(new DOMException("interrupted", "AbortError"));
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    await flush();
+    expect(playback.status).toBe("loading");
+    expect(playback.playing).toBe(true);
+    playback.dispose();
+  });
+
+  it("ignores a rejection from an earlier play attempt", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    const rejections: Array<(reason: unknown) => void> = [];
+    FakeAudio.playImpl = () =>
+      new Promise<void>((_, reject) => {
+        rejections.push(reject);
+      });
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle(); // attempt 1
+    playback.toggle(); // pause
+    playback.toggle(); // attempt 2
+    rejections[0]?.(new Error("stale failure"));
+    await flush();
+    expect(playback.status).toBe("loading");
+    expect(playback.playing).toBe(true);
+    rejections[1]?.(new Error("current failure"));
+    await flush();
+    expect(playback.status).toBe("error");
+    playback.dispose();
+  });
+
+  it("keeps the position when retrying after an error", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    const audio = FakeAudio.instances[0];
+    if (!audio) throw new Error("no audio element");
+    audio.duration = 200;
+    audio.currentTime = 73;
+    audio.emit("timeupdate");
+    audio.emit("error");
+    expect(playback.status).toBe("error");
+    playback.toggle();
+    expect(audio.loads).toBe(1);
+    expect(audio.currentTime).toBe(0);
+    audio.emit("loadedmetadata");
+    expect(audio.currentTime).toBe(73);
+    expect(playback.currentTime).toBe(73);
+    playback.dispose();
+  });
+
+  it("reports an error when loading stalls with no progress", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    FakeAudio.playImpl = () => new Promise<void>(() => {});
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    const audio = FakeAudio.instances[0];
+    vi.advanceTimersByTime(19_000);
+    expect(playback.status).toBe("loading");
+    vi.advanceTimersByTime(2_000);
+    expect(playback.status).toBe("error");
+    expect(playback.playing).toBe(false);
+    expect(audio?.paused).toBeGreaterThan(0);
+    playback.dispose();
+  });
+
+  it("keeps loading on a slow network while data still arrives", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    FakeAudio.playImpl = () => new Promise<void>(() => {});
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    const audio = FakeAudio.instances[0];
+    for (let i = 0; i < 12; i += 1) {
+      vi.advanceTimersByTime(5_000);
+      audio?.emit("progress");
+    }
+    expect(playback.status).toBe("loading");
+    audio?.emit("playing");
+    vi.advanceTimersByTime(60_000);
+    expect(playback.status).toBe("playing");
+    playback.dispose();
+  });
+
+  it("restarts the stall watchdog while buffering mid-track", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    const audio = FakeAudio.instances[0];
+    audio?.emit("playing");
+    audio?.emit("waiting");
+    expect(playback.status).toBe("loading");
+    vi.advanceTimersByTime(21_000);
+    expect(playback.status).toBe("error");
+    playback.dispose();
+  });
+
   describe("with Web Audio", () => {
     const calls: string[] = [];
     const gainNode = { gain: { value: 1 }, connect: vi.fn() };
@@ -369,11 +488,37 @@ describe("createAudioPlayback", () => {
       };
     }
 
+    let contexts: FakeContextShape[] = [];
+    type FakeContextShape = {
+      state: string;
+      resumes: number;
+      emit(type: string): void;
+    };
+
     beforeEach(() => {
       calls.length = 0;
       gainNode.gain.value = 1;
       lowEndDb = -100;
+      contexts = [];
       class FakeContext {
+        state = "suspended";
+        resumes = 0;
+        private listeners = new Map<string, Listener[]>();
+        constructor() {
+          contexts.push(this);
+        }
+        addEventListener(type: string, listener: Listener) {
+          this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+        }
+        removeEventListener(type: string, listener: Listener) {
+          this.listeners.set(
+            type,
+            (this.listeners.get(type) ?? []).filter((entry) => entry !== listener),
+          );
+        }
+        emit(type: string) {
+          for (const listener of this.listeners.get(type) ?? []) listener();
+        }
         sampleRate = 44100;
         destination = { name: "destination" };
         createMediaElementSource() {
@@ -390,6 +535,7 @@ describe("createAudioPlayback", () => {
           return Object.assign(node("gain"), { gain: gainNode.gain });
         }
         resume() {
+          this.resumes += 1;
           return Promise.resolve();
         }
         close() {
@@ -441,6 +587,54 @@ describe("createAudioPlayback", () => {
       step(-6); // a kick: twice the running magnitude
       expect(playback.level).toBe(1);
       playback.dispose();
+    });
+
+    it("resumes the context when system controls start the element", async () => {
+      const { createAudioPlayback } = await import("./playback");
+      const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+      playback.toggle();
+      const audio = FakeAudio.instances[0];
+      const context = contexts[0];
+      if (!audio || !context) throw new Error("not created");
+      playback.toggle(); // paused by the page
+      const before = context.resumes;
+      audio.emit("play"); // e.g. headphone button or lock screen
+      expect(context.resumes).toBe(before + 1);
+      expect(playback.playing).toBe(true);
+      playback.dispose();
+    });
+
+    it("resumes a suspended context on visibilitychange and statechange while playback is wanted", async () => {
+      const { createAudioPlayback } = await import("./playback");
+      const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+      playback.toggle();
+      const context = contexts[0];
+      if (!context) throw new Error("no context");
+      const before = context.resumes;
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.resumes).toBe(before + 1);
+      context.emit("statechange");
+      expect(context.resumes).toBe(before + 2);
+      context.state = "running";
+      context.emit("statechange");
+      expect(context.resumes).toBe(before + 2);
+      // Not wanted: no resume.
+      context.state = "suspended";
+      playback.toggle();
+      context.emit("statechange");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.resumes).toBe(before + 2);
+      playback.dispose();
+    });
+
+    it("stops listening for visibilitychange after dispose", async () => {
+      const remove = vi.spyOn(document, "removeEventListener");
+      const { createAudioPlayback } = await import("./playback");
+      const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+      playback.toggle();
+      playback.dispose();
+      expect(remove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+      remove.mockRestore();
     });
 
     it("readWaveform fills the buffer and returns true", async () => {

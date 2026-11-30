@@ -28,6 +28,15 @@ describe("ShowCard", () => {
     expect(image.parentElement).toHaveClass("aspect-[2/3]");
   });
 
+  it("translates the poster alt text", () => {
+    render(<ShowCard show={show} locale="af" labels={translations.af.shows} />);
+    expect(
+      screen.getByRole("img", {
+        name: translations.af.shows.posterAlt.replace("{venue}", "Mercury Live"),
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("uses split prices over the general fallback and disables preview links", () => {
     render(<ShowCard show={show} locale="en" labels={translations.en.shows} previewOnly />);
 
@@ -58,7 +67,8 @@ describe("ShowCard", () => {
   it("does not offer ticket or calendar links for past shows", () => {
     render(<ShowCard show={show} locale="en" labels={translations.en.shows} isPast />);
     expect(screen.getByText("Past show")).toBeInTheDocument();
-    expect(screen.getByText("Mercury Live")).toHaveClass("line-through");
+    // Past is not cancelled: no strike-through on the venue.
+    expect(screen.getByText("Mercury Live")).not.toHaveClass("line-through");
     expect(screen.queryByRole("link", { name: /calendar/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /tickets/i })).not.toBeInTheDocument();
   });

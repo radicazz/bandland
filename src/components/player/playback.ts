@@ -201,6 +201,22 @@ const ONSET_FLOOR = 0.001; // linear magnitude (≈ -60 dB); ignore onsets in ne
 const ONSET_GAP_MS = 140; // at most ~7 plucks a second
 const AVERAGE_PER_SECOND = 4; // running-average rate, independent of the frame rate
 const LEVEL_DECAY_PER_SECOND = 2.6; // matches the simulated driver's 0.88 per 50 ms
+/**
+ * Loading turns into an error after this long without any sign of data (progress,
+ * canplay, timeupdate, ...). Each sign restarts it, so slow but flowing networks never trip it.
+ */
+export const STALL_TIMEOUT_MS = 20_000;
+// Media events that show the download or playback is still moving.
+const PROGRESS_EVENTS = ["progress", "loadeddata", "canplay", "timeupdate"] as const;
+
+// DOMException is not an Error subclass in every runtime, so match on the name.
+function isAbort(reason: unknown): boolean {
+  return (
+    typeof reason === "object" &&
+    reason !== null &&
+    (reason as { name?: unknown }).name === "AbortError"
+  );
+}
 
 type AudioContextConstructor = new () => AudioContext;
 
@@ -238,6 +254,11 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
   let lastFrame = 0;
   let frame = 0;
   let pulseTimer: ReturnType<typeof setInterval> | undefined;
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  // Only the latest play() attempt may report a failure.
+  let attemptSeq = 0;
+  // Where to pick up again after a failed load restarts the request.
+  let resumeAt = 0;
   // Snapshots of the element's clock. WebKit returns a live value from
   // `currentTime` on every read, so exposing it directly makes React's
   // useSyncExternalStore see a new snapshot each render and loop until it throws.
@@ -253,10 +274,57 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     length = audio?.duration ?? Number.NaN;
   }
 
+  function clearStallWatch(): void {
+    if (stallTimer !== undefined) clearTimeout(stallTimer);
+    stallTimer = undefined;
+  }
+
+  function fail(): void {
+    wantsPlay = false; // first, so the element's pause listener leaves the status alone
+    clearStallWatch();
+    stopAnalysis();
+    setStatus("error");
+  }
+
+  function onStall(): void {
+    stallTimer = undefined;
+    if (!wantsPlay || status !== "loading") return;
+    fail();
+    try {
+      audio?.pause();
+    } catch {
+      // Nothing to stop without media support.
+    }
+  }
+
   function setStatus(next: PlaybackStatus): void {
+    if (next === "loading") {
+      // Restart the watchdog each time loading begins (Play, or buffering mid-track).
+      clearStallWatch();
+      stallTimer = setTimeout(onStall, STALL_TIMEOUT_MS);
+    } else {
+      clearStallWatch();
+    }
     if (status === next) return;
     status = next;
     notify();
+  }
+
+  // Browsers suspend or interrupt the context (background tabs, iOS calls and lock
+  // screen). Without a running context the element plays into a silent graph.
+  function resumeContext(): void {
+    if (!context || !wantsPlay) return;
+    const state: string = context.state;
+    if (state === "running" || state === "closed") return;
+    try {
+      void context.resume().catch(() => undefined);
+    } catch {
+      // Older implementations without a promise: nothing to recover.
+    }
+  }
+
+  function onVisibilityChange(): void {
+    resumeContext();
   }
 
   function onset(now: number): void {
@@ -326,6 +394,7 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     if (!Context) return;
     try {
       context = new Context();
+      context.addEventListener?.("statechange", resumeContext);
       const source = context.createMediaElementSource(element);
       analyser = context.createAnalyser();
       analyser.fftSize = ANALYSER_FFT_SIZE;
@@ -357,9 +426,11 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     });
     // System media controls (keyboard keys, headphones) can start or stop the element directly.
     element.addEventListener("play", () => {
-      if (wantsPlay) return;
-      wantsPlay = true;
-      setStatus("loading");
+      if (!wantsPlay) {
+        wantsPlay = true;
+        setStatus("loading");
+      }
+      resumeContext();
     });
     element.addEventListener("pause", () => {
       if (!wantsPlay) return;
@@ -370,6 +441,17 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     element.addEventListener("waiting", () => {
       if (wantsPlay) setStatus("loading");
     });
+    for (const type of PROGRESS_EVENTS) {
+      element.addEventListener(type, () => {
+        if (stallTimer !== undefined) setStatus("loading"); // restarts the watchdog
+      });
+    }
+    element.addEventListener("loadedmetadata", () => {
+      if (resumeAt > 0 && Number.isFinite(element.duration) && resumeAt < element.duration) {
+        element.currentTime = resumeAt;
+      }
+      resumeAt = 0;
+    });
     element.addEventListener("ended", () => {
       wantsPlay = false;
       element.currentTime = 0;
@@ -378,9 +460,7 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
       setStatus("paused");
     });
     element.addEventListener("error", () => {
-      wantsPlay = false;
-      stopAnalysis();
-      setStatus("error");
+      fail();
     });
     for (const type of ["timeupdate", "durationchange", "loadedmetadata", "seeked", "emptied"]) {
       element.addEventListener(type, () => {
@@ -392,14 +472,19 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     audio = element;
     // Created inside the click that pressed Play, so browsers allow it to start.
     connectAnalyser(element);
+    if (context && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     applyVolume();
     return element;
   }
 
   function play(): void {
     const element = ensureAudio();
-    // After a failed load, start the request over instead of replaying the error.
+    // After a failed load, start the request over instead of replaying the error,
+    // and pick up where the track stopped once the new metadata arrives.
     if (status === "error") {
+      resumeAt = time; // read before load(), whose "emptied" event zeroes the snapshot
       try {
         element.load();
       } catch {
@@ -408,18 +493,19 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     }
     wantsPlay = true;
     setStatus("loading");
-    void context?.resume().catch(() => undefined);
+    resumeContext();
+    const id = ++attemptSeq;
     let attempt: Promise<void> | undefined;
     try {
       attempt = element.play();
     } catch {
       attempt = Promise.reject(new Error("play() unavailable"));
     }
-    attempt?.catch(() => {
-      if (!wantsPlay) return;
-      wantsPlay = false;
-      stopAnalysis();
-      setStatus("error");
+    attempt?.catch((reason: unknown) => {
+      // A pause() or load() interrupting play() rejects with AbortError: not a failure.
+      if (isAbort(reason)) return;
+      if (id !== attemptSeq || !wantsPlay) return;
+      fail();
     });
   }
 
@@ -510,6 +596,11 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
       disposed = true;
       wantsPlay = false;
       stopAnalysis();
+      clearStallWatch();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+      context?.removeEventListener?.("statechange", resumeContext);
       if (audio) {
         try {
           audio.pause();

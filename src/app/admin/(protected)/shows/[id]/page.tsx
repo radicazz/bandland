@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { auth } from "@/auth";
 import { ShowForm } from "@/components/admin/ShowForm";
 import { getTranslationsFromCookies } from "@/i18n/server";
 import { updateShowAction } from "@/lib/admin-actions";
@@ -12,7 +14,10 @@ type AdminShowEditPageProps = {
   params: Promise<{ id: string }>;
 };
 
+export const metadata: Metadata = { title: "Edit show" };
+
 export default async function AdminShowEditPage({ params }: AdminShowEditPageProps) {
+  if (!(await auth())?.user) redirect("/admin");
   if (isReadOnlyDeployment()) redirect("/admin/shows");
   const { id } = await params;
   const [shows, { labels, locale }] = await Promise.all([
@@ -30,7 +35,7 @@ export default async function AdminShowEditPage({ params }: AdminShowEditPagePro
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="kicker">Shows</p>
-          <h2 className="headline mt-3 text-3xl">Edit show</h2>
+          <h1 className="headline mt-3 text-3xl">Edit show</h1>
         </div>
         <Link href="/admin/shows" className="btn-zine w-full sm:w-auto">
           Back to shows

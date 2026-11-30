@@ -43,6 +43,11 @@ function readHiddenPassword() {
 
 try {
   const password = await readHiddenPassword();
+  // Sign-in trims the typed password (src/auth.ts), so a hash of a padded password
+  // could never match. Refuse it instead of hashing something nobody can type in.
+  if (password !== password.trim()) {
+    throw new Error("The password starts or ends with whitespace. Remove it and try again.");
+  }
   if (password.length < 12) throw new Error("Use an admin password with at least 12 characters.");
 
   const hash = await bcrypt.hash(password, 12);

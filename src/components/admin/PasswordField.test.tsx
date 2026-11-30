@@ -27,17 +27,26 @@ describe("PasswordField", () => {
     const input = getByLabelText("Password");
     const toggleButton = getByRole("button", { name: "Show password" });
 
-    expect(toggleButton).toHaveAttribute("aria-pressed", "false");
+    expect(toggleButton).not.toHaveAttribute("aria-pressed");
 
     fireEvent.click(toggleButton);
 
     expect(input).toHaveAttribute("type", "text");
-    expect(toggleButton).toHaveAttribute("aria-pressed", "true");
     expect(getByRole("button", { name: "Hide password" })).toBeInTheDocument();
 
     fireEvent.click(toggleButton);
 
     expect(input).toHaveAttribute("type", "password");
-    expect(toggleButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("focuses the field and describes it with the sign-in error", () => {
+    const { getByLabelText } = render(
+      <PasswordField name="password" label="Password" error="Password did not match." invalid />,
+    );
+
+    const input = getByLabelText("Password");
+    expect(input).toHaveFocus();
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription("Password did not match.");
   });
 });

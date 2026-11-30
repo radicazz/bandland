@@ -1,3 +1,5 @@
+import { site } from "@/config/site";
+
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000;
 
 function toIcsDate(ms: number) {
@@ -21,13 +23,13 @@ export function buildShowCalendar(show: { date: string; venue: string; city: str
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Schmat//Shows//EN",
+    "PRODID:-//schmat//Shows//EN",
     "BEGIN:VEVENT",
     `UID:${toIcsDate(start)}-${encodeURIComponent(show.venue)}@schmat`,
     `DTSTAMP:${toIcsDate(Date.now())}`,
     `DTSTART:${toIcsDate(start)}`,
     `DTEND:${toIcsDate(start + DEFAULT_DURATION_MS)}`,
-    `SUMMARY:${escapeIcs(`Schmät @ ${show.venue}`)}`,
+    `SUMMARY:${escapeIcs(`${site.name} @ ${show.venue}`)}`,
     `LOCATION:${escapeIcs(`${show.venue}, ${show.city}`)}`,
     "END:VEVENT",
     "END:VCALENDAR",

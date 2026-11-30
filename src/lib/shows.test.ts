@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { Show } from "@/content/schema";
-import { getResolvedHasHappened, getUpcomingShow, splitShowsByStatus } from "@/lib/shows";
+import {
+  getResolvedHasHappened,
+  getShowEndOfNight,
+  getUpcomingShow,
+  splitShowsByStatus,
+} from "@/lib/shows";
 
 const now = Date.parse("2026-03-20T12:00:00+02:00");
 
@@ -32,6 +37,53 @@ describe("getResolvedHasHappened", () => {
     });
 
     expect(getResolvedHasHappened(show, now)).toBe(true);
+  });
+});
+
+describe("end of the show night", () => {
+  const show = createShow({ date: "2026-03-20T20:00:00+02:00" });
+
+  it("keeps a show upcoming on the night until 04:00 the next morning in Johannesburg", () => {
+    expect(getResolvedHasHappened(show, Date.parse("2026-03-20T20:30:00+02:00"))).toBe(false);
+    expect(getResolvedHasHappened(show, Date.parse("2026-03-21T03:59:00+02:00"))).toBe(false);
+    expect(getResolvedHasHappened(show, Date.parse("2026-03-21T04:00:00+02:00"))).toBe(true);
+  });
+
+  it("uses Johannesburg time whatever offset the date was saved with", () => {
+    const utcShow = createShow({ date: "2026-03-20T18:00:00Z" });
+    expect(getShowEndOfNight(utcShow)).toBe(Date.parse("2026-03-21T04:00:00+02:00"));
+  });
+
+  it("gives an after-midnight start until 04:00 the following day", () => {
+    const lateShow = createShow({ date: "2026-03-21T01:00:00+02:00" });
+    expect(getShowEndOfNight(lateShow)).toBe(Date.parse("2026-03-22T04:00:00+02:00"));
+  });
+
+  it("keeps tonight's show as the next show after it starts", () => {
+    const tonight = createShow({
+      id: "2cc4b4ea-b69c-4ee7-a53c-8ad1c41f25dd",
+      date: "2026-03-20T20:00:00+02:00",
+      venue: "Tonight",
+    });
+    const later = createShow({
+      id: "9b952b5b-569b-4684-939f-37606bb5102c",
+      date: "2026-03-28T20:00:00+02:00",
+      venue: "Later",
+    });
+    const duringShow = Date.parse("2026-03-20T22:00:00+02:00");
+    expect(getUpcomingShow([later, tonight], duringShow)?.venue).toBe("Tonight");
+    expect(splitShowsByStatus([later, tonight], duringShow).upcoming.map((s) => s.venue)).toEqual([
+      "Tonight",
+      "Later",
+    ]);
+    const nextMorning = Date.parse("2026-03-21T05:00:00+02:00");
+    expect(getUpcomingShow([later, tonight], nextMorning)?.venue).toBe("Later");
+  });
+
+  it("treats a show with no stored flag by its date", () => {
+    const unflagged = createShow({ date: "2026-04-01T20:00:00+02:00" });
+    delete unflagged.hasHappened;
+    expect(getResolvedHasHappened(unflagged, now)).toBe(false);
   });
 });
 

@@ -88,7 +88,9 @@ function Hero({ labels, settings }: Pick<HomeZineProps, "labels" | "settings">) 
         <div className={`${GUTTER} relative z-10 flex flex-col justify-center pt-8 pb-10 lg:py-14`}>
           <h1
             id="home-title"
-            className="wordmark -ml-1 text-[clamp(5.5rem,30vw,10rem)] lg:-ml-2 lg:text-[clamp(11rem,19.5vw,20rem)]"
+            // The tight line-height lets the blackletter "h" tail hang below the box; the lg
+            // padding keeps it off the tagline.
+            className="wordmark -ml-1 text-[clamp(5.5rem,30vw,10rem)] lg:-ml-2 lg:pb-[0.1em] lg:text-[clamp(11rem,19.5vw,20rem)]"
           >
             {site.name}
           </h1>
@@ -105,7 +107,9 @@ function Hero({ labels, settings }: Pick<HomeZineProps, "labels" | "settings">) 
         </div>
 
         {/* The collage: a torn red sheet with the hero shot and a second, taped photo. */}
-        <div className="relative min-h-[27rem] sm:min-h-[34rem] lg:min-h-0">
+        {/* On phones the photo scales with the width, so the sheet grows with it and the
+            photo stays above the fret strip. */}
+        <div className="relative min-h-[max(27rem,min(calc(100vw_+_1rem),34rem))] sm:min-h-[34rem] lg:min-h-0">
           <div
             aria-hidden="true"
             className="panel-red paper-grain torn-diag absolute inset-y-0 -right-2 left-0 lg:-left-[14%]"
@@ -130,9 +134,10 @@ function Hero({ labels, settings }: Pick<HomeZineProps, "labels" | "settings">) 
           </div>
           <div className="photo-frame tilt-right absolute right-[5%] bottom-[9%] w-[40%] max-w-72 max-sm:hidden lg:right-[6%] lg:bottom-[12%] lg:w-[38%]">
             <div className="relative aspect-square">
+              {/* Decorative: the photo grid describes this shot, and this copy is hidden on phones. */}
               <Image
                 src="/photos/01-guitar-bass-square.webp"
-                alt={home.photos.guitarAndBass}
+                alt=""
                 fill
                 sizes="(min-width: 1024px) 18vw, 40vw"
                 className="object-cover"
@@ -208,28 +213,33 @@ function ReleasePanel({ labels, settings }: Pick<HomeZineProps, "labels" | "sett
 
 function ShowPanel({
   show,
+  showsFailed,
   labels,
   locale,
 }: {
   show: Show | undefined;
+  /** The show list could not be read: say so instead of "no shows announced". */
+  showsFailed: boolean;
   labels: Translations;
   locale: Locale;
 }) {
   const home = labels.home;
   const panel = `panel-ink paper-grain ${styles.tornPanel} flex min-w-0 flex-col p-7 [container-type:inline-size] sm:p-9`;
   if (!show) {
+    const title = showsFailed ? home.showsErrorTitle : home.noShowsTitle;
+    const description = showsFailed ? home.showsErrorDescription : home.noShowsDescription;
     return (
       <section aria-labelledby="home-show" className={panel}>
         <p className="kicker">{home.nextShowLabel}</p>
         <h2
           id="home-show"
           className="headline headline-italic fit-words mt-4 [--fit-max:clamp(2.25rem,9vw,3.5rem)] lg:[--fit-max:clamp(2.25rem,3.4vw,3.75rem)]"
-          style={fitWords(home.noShowsTitle)}
+          style={fitWords(title)}
         >
-          <Slanted text={home.noShowsTitle} />
+          <Slanted text={title} />
         </h2>
         <span aria-hidden="true" className={`${styles.marker} mt-4`} />
-        <p className="mt-5 text-lg leading-7 text-text-muted">{home.noShowsDescription}</p>
+        <p className="mt-5 text-lg leading-7 text-text-muted">{description}</p>
         <Link href="/shows" className="btn-zine-red mt-8 self-start sm:mt-auto sm:self-end">
           {home.allShowsCta}
           <span aria-hidden="true">{"▶︎"}</span>
@@ -335,12 +345,14 @@ function PhotoGrid({ labels }: { labels: Translations }) {
 function Panels({
   plan,
   show,
+  showsFailed,
   labels,
   locale,
   settings,
 }: {
   plan: ReturnType<typeof planBlocks>;
   show: Show | undefined;
+  showsFailed: boolean;
 } & HomeZineProps) {
   const right = (
     <div
@@ -350,7 +362,9 @@ function Panels({
       }`}
     >
       {/* Phones read the show before the photos; md+ puts the photos on the left. */}
-      {plan.nextShow ? <ShowPanel show={show} labels={labels} locale={locale} /> : null}
+      {plan.nextShow ? (
+        <ShowPanel show={show} showsFailed={showsFailed} labels={labels} locale={locale} />
+      ) : null}
       <div className={`min-w-0 ${plan.nextShow ? "md:order-first" : "md:col-span-2"}`}>
         <PhotoGrid labels={labels} />
       </div>
@@ -435,9 +449,16 @@ export async function HomeZine({ labels, locale, settings }: HomeZineProps) {
   const enabled = new Set(
     settings.widgets.filter((widget) => widget.enabled).map((widget) => widget.id),
   );
-  // Storage errors degrade to empty sections rather than failing the whole page.
+  // Storage errors degrade rather than failing the whole page: the show panel says the
+  // list didn't load, and the merch block is skipped.
+  let showsFailed = false;
   const [shows, merch] = await Promise.all([
-    enabled.has("nextShow") ? getShows().catch(() => []) : Promise.resolve([]),
+    enabled.has("nextShow")
+      ? getShows().catch((): Show[] => {
+          showsFailed = true;
+          return [];
+        })
+      : Promise.resolve([]),
     enabled.has("merch") ? getMerchItems().catch(() => []) : Promise.resolve([]),
   ]);
   const nextShow = getUpcomingShow(shows);
@@ -450,6 +471,7 @@ export async function HomeZine({ labels, locale, settings }: HomeZineProps) {
         key="panels"
         plan={plan}
         show={nextShow}
+        showsFailed={showsFailed}
         labels={labels}
         locale={locale}
         settings={settings}

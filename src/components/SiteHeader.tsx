@@ -28,9 +28,21 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
 
-  const closeMenu = ({ returnFocus = false }: { returnFocus?: boolean } = {}) => {
+  /**
+   * Closing hides the panel (inert), so focus inside it must move or it drops to <body>.
+   * "opener" returns it to the menu button; "content" moves it to <main> (the root layout's
+   * #content, tabIndex -1) so a screen reader starts on the page that is opening.
+   */
+  const closeMenu = ({ returnFocus = false }: { returnFocus?: boolean | "content" } = {}) => {
     setIsMenuOpen(false);
     restoreBackgroundRef.current?.();
+    if (returnFocus === "content") {
+      const main = document.getElementById("content");
+      if (main) {
+        main.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (returnFocus) {
       menuButtonRef.current?.focus();
     }
@@ -66,7 +78,12 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
 
     pathnameRef.current = pathname;
     const frameId = window.requestAnimationFrame(() => {
-      setIsMenuOpen(false);
+      // Back/forward while the menu is open: keep focus off <body>.
+      if (menuPanelRef.current?.contains(document.activeElement)) {
+        closeMenu({ returnFocus: "content" });
+      } else {
+        setIsMenuOpen(false);
+      }
     });
 
     return () => {
@@ -266,7 +283,7 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
                                 ? "underline decoration-highlight decoration-[4px]"
                                 : "decoration-text decoration-2 hover:underline"
                             }`}
-                            onClick={() => closeMenu({ returnFocus: isActive })}
+                            onClick={() => closeMenu({ returnFocus: isActive ? true : "content" })}
                           >
                             {label}
                           </Link>
@@ -312,24 +329,27 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
               aria-label={labels.nav.language}
               className="flex shrink-0 items-center text-xl font-extrabold tracking-tight"
             >
+              {/* The visible code stays first in the name; the full name is read in its own language. */}
               <button
                 type="button"
+                lang="en"
                 aria-pressed={locale === "en"}
                 onClick={() => setLocale("en")}
                 className={localeButton(locale === "en")}
               >
-                ENG
+                ENG <span className="sr-only">English</span>
               </button>
               <span aria-hidden className="text-text">
                 /
               </span>
               <button
                 type="button"
+                lang="af"
                 aria-pressed={locale === "af"}
                 onClick={() => setLocale("af")}
                 className={localeButton(locale === "af")}
               >
-                AFR
+                AFR <span className="sr-only">Afrikaans</span>
               </button>
             </div>
           </div>
