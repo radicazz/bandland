@@ -199,7 +199,7 @@ describe("Vercel content store", () => {
   it("drops legacy non-https optional links and skips unreadable records on read", async () => {
     blobMocks.get.mockResolvedValueOnce(
       blobResponse([
-        { ...SHOW, ticketUrl: "http://tickets.example.com", hasHappened: true },
+        { ...SHOW, ticketUrl: "ftp://tickets.example.com", hasHappened: true },
         { ...SHOW, id: "not-a-uuid" },
       ]),
     );
@@ -221,7 +221,7 @@ describe("Vercel content store", () => {
     const broken = {
       ...MERCH,
       id: "9b952b5b-569b-4684-939f-37606bb5102c",
-      href: "http://old.example.com",
+      href: "ftp://old.example.com",
     };
     blobMocks.get.mockResolvedValueOnce(blobResponse([MERCH, broken]));
     await mutateMerch((items) => ({
@@ -243,11 +243,11 @@ describe("Vercel content store", () => {
       blobResponse({
         hero: {},
         widgets: [],
-        release: { title: "Song", href: "http://example.com/listen" },
+        release: { title: "Song", href: "ftp://example.com/listen" },
         footer: { contactEmail: "band@example.com" },
         socials: [
           { label: "Instagram", href: "https://instagram.com/band" },
-          { label: "TikTok", href: "http://tiktok.com/@band" },
+          { label: "TikTok", href: "ftp://tiktok.com/@band" },
         ],
       }),
     );

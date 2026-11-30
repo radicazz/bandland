@@ -16,7 +16,8 @@ import { isHttpsUrl } from "@/lib/public-url";
  * documents may hold http links saved before that rule. One bad record must never take
  * down a whole public list or block every later admin save, so:
  *
- * - optional links that are not https (which the site never rendered) are dropped,
+ * - http links are read as https,
+ * - optional links that still are not https (e.g. `javascript:`) are dropped,
  * - a record that is still invalid is left out of reads and logged, but kept verbatim
  *   when the list is written back, so nothing is silently deleted from storage.
  */
@@ -25,6 +26,19 @@ type Raw = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Raw {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function upgradeHttp(value: unknown): unknown {
+  return typeof value === "string" ? value.replace(/^http:\/\//i, "https://") : value;
+}
+
+function upgradeLinks(raw: unknown, keys: readonly string[]): unknown {
+  if (!isRecord(raw)) return raw;
+  const next: Raw = { ...raw };
+  for (const key of keys) {
+    if (next[key] !== undefined) next[key] = upgradeHttp(next[key]);
+  }
+  return next;
 }
 
 function dropNonHttpsLinks(raw: unknown, keys: readonly string[]): unknown {
@@ -49,6 +63,7 @@ export type StoredList<T> = {
 function parseStoredList<T>(
   raw: unknown,
   schema: z.ZodType<T>,
+  links: readonly string[],
   optionalLinks: readonly string[],
   label: string,
 ): StoredList<T> {
@@ -58,7 +73,7 @@ function parseStoredList<T>(
   const valid: T[] = [];
   const invalid: unknown[] = [];
   for (const item of raw) {
-    const parsed = schema.safeParse(dropNonHttpsLinks(item, optionalLinks));
+    const parsed = schema.safeParse(dropNonHttpsLinks(upgradeLinks(item, links), optionalLinks));
     if (parsed.success) {
       valid.push(parsed.data);
     } else {
@@ -71,11 +86,13 @@ function parseStoredList<T>(
 }
 
 export function parseStoredShows(raw: unknown): StoredList<Show> {
-  return parseStoredList(raw, showSchema, ["ticketUrl", "imageUrl"], "show");
+  const links = ["ticketUrl", "imageUrl"];
+  return parseStoredList(raw, showSchema, links, links, "show");
 }
 
 export function parseStoredMerch(raw: unknown): StoredList<MerchItem> {
-  return parseStoredList(raw, merchItemSchema, ["imageUrl"], "merch");
+  // The buy link is required, so it is upgraded but never dropped.
+  return parseStoredList(raw, merchItemSchema, ["href", "imageUrl"], ["imageUrl"], "merch");
 }
 
 /**
@@ -88,12 +105,15 @@ export function parseStoredSettings(raw: unknown): SiteSettings {
 
   const next: Raw = { ...raw };
   if (Array.isArray(raw.socials)) {
-    next.socials = raw.socials.filter(
-      (social) => isRecord(social) && typeof social.href === "string" && isHttpsUrl(social.href),
-    );
+    next.socials = raw.socials
+      .map((social) => upgradeLinks(social, ["href"]))
+      .filter(
+        (social) => isRecord(social) && typeof social.href === "string" && isHttpsUrl(social.href),
+      );
   }
   if (isRecord(raw.release)) {
-    const release = dropNonHttpsLinks(raw.release, ["embedUrl"]) as Raw;
+    const upgraded = upgradeLinks(raw.release, ["href", "embedUrl"]);
+    const release = dropNonHttpsLinks(upgraded, ["embedUrl"]) as Raw;
     if (!(typeof release.href === "string" && isHttpsUrl(release.href))) {
       release.href = getDefaultSettings().release.href;
     }

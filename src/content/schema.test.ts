@@ -47,7 +47,7 @@ describe("stored records", () => {
         date,
         venue: "Mercury Live",
         city: "Cape Town",
-        ticketUrl: "http://example.com",
+        ticketUrl: "ftp://example.com",
       },
     ]);
     expect(invalid).toEqual([]);
