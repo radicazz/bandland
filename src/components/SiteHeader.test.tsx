@@ -93,6 +93,41 @@ describe("SiteHeader", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("moves focus to the page content when a menu link opens another page", () => {
+    render(
+      <>
+        <SiteHeader locale="en" labels={translations.en} />
+        <main id="content" tabIndex={-1}>
+          Page content
+        </main>
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    const shows = within(screen.getByRole("dialog")).getByRole("link", { name: "Shows" });
+    shows.focus();
+    fireEvent.click(shows);
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it("moves focus out of the menu when the route changes under it", async () => {
+    // A fresh element each time, so the rerender reads the new pathname.
+    const view = () => (
+      <>
+        <SiteHeader locale="en" labels={translations.en} />
+        <main id="content" tabIndex={-1}>
+          Page content
+        </main>
+      </>
+    );
+    const { rerender } = render(view());
+    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    within(screen.getByRole("dialog")).getByRole("link", { name: "Merch" }).focus();
+    nav.pathname = "/merch";
+    rerender(view());
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
   it("keeps the menu toggle live while open so one press closes it", () => {
     render(
       <>
@@ -130,8 +165,12 @@ describe("SiteHeader", () => {
     expect(within(desktopNav).getByRole("link", { name: "Tuis" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(screen.getByRole("button", { name: "AFR" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "ENG" })).toHaveAttribute("aria-pressed", "false");
+    const afrikaans = screen.getByRole("button", { name: "AFR Afrikaans" });
+    const english = screen.getByRole("button", { name: "ENG English" });
+    expect(afrikaans).toHaveAttribute("aria-pressed", "true");
+    expect(afrikaans).toHaveAttribute("lang", "af");
+    expect(english).toHaveAttribute("aria-pressed", "false");
+    expect(english).toHaveAttribute("lang", "en");
   });
 
   it("lists socials in the mobile menu with new-tab labels", () => {
@@ -152,14 +191,14 @@ describe("SiteHeader", () => {
 
   it("does not change the locale when the active language is pressed", () => {
     render(<SiteHeader locale="en" labels={translations.en} />);
-    fireEvent.click(screen.getByRole("button", { name: "ENG" }));
+    fireEvent.click(screen.getByRole("button", { name: "ENG English" }));
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
   it("updates locale cookie and refreshes the route", () => {
     render(<SiteHeader locale="en" labels={translations.en} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "AFR" }));
+    fireEvent.click(screen.getByRole("button", { name: "AFR Afrikaans" }));
 
     expect(document.cookie).toContain("bandland-locale=af");
     expect(nav.refresh).toHaveBeenCalledTimes(1);

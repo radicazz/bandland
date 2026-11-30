@@ -103,7 +103,6 @@ export type Translations = {
     play: string;
     pause: string;
     mute: string;
-    unmute: string;
     volume: string;
     seek: string;
     close: string;
@@ -222,7 +221,6 @@ export const translations: Record<Locale, Translations> = {
       play: "Play",
       pause: "Pause",
       mute: "Mute",
-      unmute: "Unmute",
       volume: "Volume",
       seek: "Seek",
       close: "Close player",
@@ -348,7 +346,6 @@ export const translations: Record<Locale, Translations> = {
       play: "Speel",
       pause: "Onderbreek",
       mute: "Demp",
-      unmute: "Ontdemp",
       volume: "Volume",
       seek: "Soek",
       close: "Maak speler toe",

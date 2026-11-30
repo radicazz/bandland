@@ -14,6 +14,7 @@ describe("buildShowCalendar", () => {
     expect(ics).toContain("DTSTART:20270724T183000Z");
     expect(ics).toContain("DTEND:20270724T213000Z");
     expect(ics).toContain("LOCATION:Mercury\\, Live\\, Cape Town");
+    expect(ics).toContain("SUMMARY:schmät @ Mercury\\, Live");
   });
 
   it("returns null for an invalid date", () => {

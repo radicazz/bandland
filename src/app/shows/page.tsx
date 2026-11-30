@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 
+import { JsonLd } from "@/components/JsonLd";
 import { EmptyNotice, PageIntro, PageSection } from "@/components/PageSection";
 import { DoorPriceIcon, OnlinePriceIcon, ShowCard } from "@/components/ShowCard";
+import { buildMusicEventJsonLd } from "@/components/structuredData";
+import { getSiteBaseUrl } from "@/config/embed";
 import { getShows } from "@/content/shows";
 import { getTranslationsFromCookies } from "@/i18n/server";
 import { splitShowsByStatus } from "@/lib/shows";
@@ -18,6 +21,7 @@ function ShowListSection({
   highlightFirst = false,
   collapseAfter,
   newTabLabel,
+  emptyMessage,
 }: {
   heading: string;
   headingId: string;
@@ -28,6 +32,8 @@ function ShowListSection({
   highlightFirst?: boolean;
   collapseAfter?: number;
   newTabLabel: string;
+  /** Shown instead of the list when there are no shows. */
+  emptyMessage?: string;
 }) {
   const visible = collapseAfter === undefined ? shows : shows.slice(0, collapseAfter);
   const hidden = collapseAfter === undefined ? [] : shows.slice(collapseAfter);
@@ -52,7 +58,13 @@ function ShowListSection({
       >
         {heading}
       </h2>
-      <ul className="mt-6 grid gap-6">{visible.map(renderShow)}</ul>
+      {shows.length === 0 && emptyMessage ? (
+        <p className="mt-6 border-2 border-dashed border-text p-5 text-lg font-semibold text-text-muted">
+          {emptyMessage}
+        </p>
+      ) : (
+        <ul className="mt-6 grid gap-6">{visible.map(renderShow)}</ul>
+      )}
       {hidden.length > 0 ? (
         <details className="group mt-6">
           <summary className="btn-zine w-full cursor-pointer list-none sm:w-auto [&::-webkit-details-marker]:hidden">
@@ -72,6 +84,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const { labels } = await getTranslationsFromCookies();
   return {
     title: labels.shows.title,
+    description: labels.shows.introPrefix + labels.shows.introSuffix,
+    alternates: { canonical: "/shows" },
   };
 }
 
@@ -83,8 +97,13 @@ export default async function ShowsPage() {
     (show) => Boolean(show.priceOnline) || Boolean(show.priceDoor),
   );
 
+  const baseUrl = getSiteBaseUrl();
+
   return (
     <PageSection>
+      {upcoming.length > 0 ? (
+        <JsonLd data={upcoming.map((show) => buildMusicEventJsonLd(baseUrl, show))} />
+      ) : null}
       <PageIntro
         title={labels.shows.title}
         description={labels.shows.introPrefix + labels.shows.introSuffix}
@@ -115,17 +134,17 @@ export default async function ShowsPage() {
         <EmptyNotice message={labels.shows.empty} photo="/photos/03-drummer-wide.webp" />
       ) : (
         <div className="mt-14 grid gap-16">
-          {upcoming.length > 0 ? (
-            <ShowListSection
-              heading={labels.shows.upcomingTitle}
-              headingId="upcoming-shows-heading"
-              shows={upcoming}
-              locale={locale}
-              labels={labels.shows}
-              highlightFirst
-              newTabLabel={labels.common.opensInNewTab}
-            />
-          ) : null}
+          {/* Past dates only: say so first, so the list doesn't read as upcoming. */}
+          <ShowListSection
+            heading={labels.shows.upcomingTitle}
+            headingId="upcoming-shows-heading"
+            shows={upcoming}
+            locale={locale}
+            labels={labels.shows}
+            highlightFirst
+            newTabLabel={labels.common.opensInNewTab}
+            emptyMessage={labels.shows.noUpcoming}
+          />
           {past.length > 0 ? (
             <ShowListSection
               heading={labels.shows.pastTitle}

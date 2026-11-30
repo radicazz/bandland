@@ -44,7 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: getMetadataBase(),
     title: {
-      default: "Schmät - Skollie Afrikaans Band",
+      default: labels.meta.title,
       template: `%s · ${site.name}`,
     },
     description,
@@ -85,8 +85,11 @@ export default async function RootLayout({
         <PlaybackProvider>
           <div className="flex min-h-dvh flex-col">
             <SiteHeader locale={locale} labels={labels} socials={settings.socials} />
-            <main id="content" tabIndex={-1} className="flex-1">
-              <ErrorMessagesProvider labels={labels.errors}>{children}</ErrorMessagesProvider>
+            {/* Focus target for the skip link and mobile menu navigation; not a control, so no ring. */}
+            <main id="content" tabIndex={-1} className="flex-1 outline-none">
+              <ErrorMessagesProvider labels={labels.errors} loadingLabel={labels.common.loading}>
+                {children}
+              </ErrorMessagesProvider>
             </main>
             <SiteFooter
               tagline={settings.footer.tagline ?? labels.footer.tagline}

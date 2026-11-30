@@ -12,6 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const { labels } = await getTranslationsFromCookies();
   return {
     title: labels.merch.title,
+    description: labels.merch.introPrefix + labels.merch.introSuffix,
+    alternates: { canonical: "/merch" },
   };
 }
 

@@ -48,7 +48,8 @@ export function PageIntro({
             height={800}
             sizes="384px"
             className="aspect-[3/2] object-cover"
-            loading="eager"
+            // Lazy on purpose: the frame is display:none on phones, and lazy images that
+            // are not rendered are never fetched. On md+ it is in view and loads at once.
           />
         </div>
       ) : null}

@@ -117,7 +117,7 @@ export function ShowCard({
                 isNext
                   ? "headline-italic fit-words [--fit-max:2.25rem] sm:[--fit-max:3rem]"
                   : isPast
-                    ? "text-2xl text-text-dim line-through decoration-2 sm:text-3xl"
+                    ? "text-2xl text-text-muted sm:text-3xl"
                     : "text-3xl sm:text-4xl"
               }`}
               style={isNext ? fitWords(show.venue) : undefined}
@@ -214,7 +214,7 @@ export function ShowCard({
               <div className="panel-paper aspect-[2/3] overflow-hidden">
                 <ContentImage
                   src={show.imageUrl}
-                  alt={`${show.venue} show poster`}
+                  alt={labels.posterAlt.replace("{venue}", show.venue)}
                   className="h-full w-full object-contain"
                   fallbackClassName="flex h-full w-full items-center justify-center bg-paper-2"
                   fallbackLabel={show.venue}

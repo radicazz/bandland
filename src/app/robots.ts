@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { getSiteBaseUrl } from "@/config/embed";
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
@@ -7,5 +9,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin", "/api"],
     },
+    sitemap: `${getSiteBaseUrl()}/sitemap.xml`,
   };
 }

@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const item: MerchItem = {
   id: "70164137-f515-40b9-be69-d059f433bf21",
-  name: "Schmät tour T-shirt with a longer product name",
+  name: "schmät tour T-shirt with a longer product name",
   price: "R450",
   description: "Tour artwork on a black cotton shirt.",
   href: "https://store.example.com/shirt",
@@ -42,9 +42,19 @@ describe("MerchCard", () => {
     ).toHaveAttribute("href", item.href);
   });
 
-  it("shows a sold-out label", () => {
+  it("replaces the store link with a sold-out state", () => {
     render(<MerchCard item={{ ...item, badge: "sold-out" }} labels={translations.en.merch} />);
-    const badge = screen.getByText("Sold out");
-    expect(badge.closest("[aria-hidden]")).toBeNull();
+    const soldOut = screen
+      .getAllByText("Sold out")
+      .filter((element) => element.closest("[aria-hidden]") === null);
+    expect(soldOut).toHaveLength(1);
+    expect(soldOut[0]?.tagName).toBe("P");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("keeps the store link for new items", () => {
+    render(<MerchCard item={{ ...item, badge: "new" }} labels={translations.en.merch} />);
+    expect(screen.getByText("New").closest("[aria-hidden]")).toBeNull();
+    expect(screen.getByRole("link", { name: /^Buy:/ })).toHaveAttribute("href", item.href);
   });
 });
