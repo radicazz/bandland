@@ -22,14 +22,14 @@ vi.mock("next/image", () => {
   return {
     default: ({
       fill,
-      priority,
+      preload,
       ...props
     }: React.ImgHTMLAttributes<HTMLImageElement> & {
       fill?: boolean;
-      priority?: boolean;
+      preload?: boolean;
     }) => {
       void fill;
-      void priority;
+      void preload;
       return React.createElement("img", props);
     },
   };
