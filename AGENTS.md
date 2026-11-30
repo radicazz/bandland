@@ -74,7 +74,7 @@ These classes are in `globals.css` ("Zine kit"). They are CSS/SVG only, use no r
 - TypeScript 5
 - Tailwind CSS 4 (inline theme config in globals.css)
 - Zod 4 for content schemas
-- Vitest 3 + React Testing Library
+- Vitest 5 + React Testing Library
 - Fonts via `next/font/google` (Geist, Geist_Mono, Grenze_Gotisch)
 - No WebGL or 3D libraries; textures are CSS/SVG
 
