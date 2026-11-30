@@ -1,12 +1,8 @@
 "use client";
 
-import { startTransition, type FormEvent, useActionState, useEffect, useRef } from "react";
+import { startTransition, type FormEvent, useActionState, useRef, useState } from "react";
 
-import {
-  adminInputClassName as inputBase,
-  FieldError,
-  SubmitButton,
-} from "@/components/admin/FormControls";
+import { Field, FormError, SubmitButton, useFocusOnError } from "@/components/admin/FormControls";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import type { MerchItem } from "@/content/schema";
 import { initialAdminFormState, type AdminFormState } from "@/lib/admin-form-state";
@@ -32,11 +28,10 @@ export function MerchForm({
   );
   const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    if (state.status === "error") {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    }
-  }, [state]);
+  // Fixed at mount: it must describe the data these fields were filled from.
+  const [version] = useState(initialValues?.updatedAt);
+
+  useFocusOnError(state, formRef);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -47,84 +42,77 @@ export function MerchForm({
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="mt-6 grid gap-5 sm:gap-6">
-      {state.message ? (
-        <p
-          role="alert"
-          className="border-2 border-highlight bg-bg px-4 py-3 text-sm font-semibold text-highlight"
-        >
-          {state.message}
-        </p>
+      <FormError message={state.message} />
+
+      {initialValues?.id ? (
+        <>
+          <input type="hidden" name="id" value={initialValues.id} />
+          <input type="hidden" name="version" value={version} />
+        </>
       ) : null}
 
-      {initialValues?.id ? <input type="hidden" name="id" value={initialValues.id} /> : null}
+      <Field label="Name" error={state.fieldErrors?.name}>
+        {(control) => (
+          <input
+            {...control}
+            name="name"
+            required
+            defaultValue={initialValues?.name ?? ""}
+            placeholder="Tour T-Shirt"
+          />
+        )}
+      </Field>
 
-      <label className="text-sm font-medium text-text-muted">
-        Name
-        <input
-          name="name"
-          required
-          defaultValue={initialValues?.name ?? ""}
-          className={`${inputBase} ${state.fieldErrors?.name ? "border-highlight" : "border-text"}`}
-          placeholder="Tour T-Shirt"
-          aria-invalid={Boolean(state.fieldErrors?.name)}
-        />
-        <FieldError message={state.fieldErrors?.name} />
-      </label>
+      <Field label="Description (optional)" error={state.fieldErrors?.description}>
+        {(control) => (
+          <textarea
+            {...control}
+            className={`${control.className} min-h-28 resize-y`}
+            name="description"
+            rows={3}
+            defaultValue={initialValues?.description ?? ""}
+            placeholder="Short copy for the merch detail."
+          />
+        )}
+      </Field>
 
-      <label className="text-sm font-medium text-text-muted">
-        Description (optional)
-        <textarea
-          name="description"
-          rows={3}
-          defaultValue={initialValues?.description ?? ""}
-          className={`${inputBase} ${state.fieldErrors?.description ? "border-highlight" : "border-text"} min-h-28 resize-y`}
-          placeholder="Short copy for the merch detail."
-          aria-invalid={Boolean(state.fieldErrors?.description)}
-        />
-        <FieldError message={state.fieldErrors?.description} />
-      </label>
+      <Field label="Price" error={state.fieldErrors?.price}>
+        {(control) => (
+          <input
+            {...control}
+            className={`${control.className} tabular-nums`}
+            name="price"
+            required
+            defaultValue={initialValues?.price ?? ""}
+            placeholder="R450"
+          />
+        )}
+      </Field>
 
-      <label className="text-sm font-medium text-text-muted">
-        Price
-        <input
-          name="price"
-          required
-          defaultValue={initialValues?.price ?? ""}
-          className={`${inputBase} ${state.fieldErrors?.price ? "border-highlight" : "border-text"} tabular-nums`}
-          placeholder="R450"
-          aria-invalid={Boolean(state.fieldErrors?.price)}
-        />
-        <FieldError message={state.fieldErrors?.price} />
-      </label>
+      <Field label="Link URL" error={state.fieldErrors?.href}>
+        {(control) => (
+          <input
+            {...control}
+            name="href"
+            type="url"
+            inputMode="url"
+            spellCheck={false}
+            required
+            defaultValue={initialValues?.href ?? ""}
+            placeholder="https://store.example.com/item"
+          />
+        )}
+      </Field>
 
-      <label className="text-sm font-medium text-text-muted">
-        Link URL
-        <input
-          name="href"
-          type="url"
-          inputMode="url"
-          spellCheck={false}
-          required
-          defaultValue={initialValues?.href ?? ""}
-          className={`${inputBase} ${state.fieldErrors?.href ? "border-highlight" : "border-text"}`}
-          placeholder="https://store.example.com/item"
-          aria-invalid={Boolean(state.fieldErrors?.href)}
-        />
-        <FieldError message={state.fieldErrors?.href} />
-      </label>
-
-      <label className="text-sm font-medium text-text-muted">
-        Label (optional)
-        <select
-          name="badge"
-          defaultValue={initialValues?.badge ?? ""}
-          className={`${inputBase} border-text`}
-        >
-          <option value="">None</option>
-          <option value="new">New</option>
-          <option value="sold-out">Sold out</option>
-        </select>
-      </label>
+      <Field label="Label (optional)" error={state.fieldErrors?.badge}>
+        {(control) => (
+          <select {...control} name="badge" defaultValue={initialValues?.badge ?? ""}>
+            <option value="">None</option>
+            <option value="new">New</option>
+            <option value="sold-out">Sold out</option>
+          </select>
+        )}
+      </Field>
 
       <ImageUploadField
         label="Merch photo (optional)"

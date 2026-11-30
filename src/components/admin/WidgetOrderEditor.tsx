@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { WidgetId, WidgetSetting } from "@/content/schema";
 
 export const WIDGET_LABELS: Record<WidgetId, { name: string; hint: string }> = {
-  nextShow: { name: "Next show", hint: "Upcoming dates and tickets" },
+  nextShow: { name: "Next show", hint: "The next upcoming show and its tickets" },
   release: { name: "Latest release", hint: "Fixed position after the hero" },
   merch: { name: "Merch link", hint: "Featured products and a link to the store" },
 };

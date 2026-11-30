@@ -21,7 +21,7 @@ export function AdminNav() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="kicker">Admin</p>
-          <h1 className="headline mt-3 text-4xl">Control Room</h1>
+          <p className="headline mt-3 text-4xl">Control Room</p>
         </div>
         <button
           type="button"

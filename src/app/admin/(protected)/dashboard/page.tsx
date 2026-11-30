@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -26,6 +27,8 @@ const actions = [
   },
 ] as const;
 
+export const metadata: Metadata = { title: "Dashboard" };
+
 export default async function AdminDashboardPage() {
   if (!(await auth())?.user) redirect("/admin");
 
@@ -34,11 +37,16 @@ export default async function AdminDashboardPage() {
   const [shows, merch, audit] = await Promise.all([
     readShows(),
     readMerch(),
-    readAudit().catch(() => []),
+    // null means the log could not be read, which is not the same as having no changes.
+    readAudit().catch((error: unknown) => {
+      console.error("[Admin] Unable to read the activity log", error);
+      return null;
+    }),
   ]);
 
   return (
     <div className="grid gap-6 sm:gap-8">
+      <h1 className="headline text-3xl">Dashboard</h1>
       <section>
         <p className="kicker">Quick actions</p>
         <h2 className="headline mt-4 text-4xl sm:text-5xl">What are we doing?</h2>
@@ -49,7 +57,7 @@ export default async function AdminDashboardPage() {
               href={action.href}
               className="group border-2 border-text bg-bg p-4 transition-colors hover:border-highlight hover:bg-surface sm:p-5"
             >
-              <span className="font-mono text-sm text-text-dim">0{index + 1}</span>
+              <span className="font-mono text-sm tabular-nums text-text-dim">0{index + 1}</span>
               <span className="mt-3 block text-base font-semibold text-text group-hover:text-highlight">
                 {action.label}
               </span>
@@ -75,7 +83,11 @@ export default async function AdminDashboardPage() {
         <div className="flex items-center justify-between gap-4">
           <h2 className="headline text-2xl">Recent changes</h2>
         </div>
-        {audit.length === 0 ? (
+        {audit === null ? (
+          <p role="status" className="mt-4 text-sm font-semibold text-highlight">
+            Activity log unavailable. Reload the page to try again.
+          </p>
+        ) : audit.length === 0 ? (
           <p className="mt-4 text-sm text-text-muted">No changes recorded yet.</p>
         ) : (
           <ul className="mt-4 divide-y divide-border border-t-2 border-text">

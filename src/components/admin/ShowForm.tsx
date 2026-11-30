@@ -1,20 +1,16 @@
 "use client";
 
-import {
-  startTransition,
-  type FormEvent,
-  useActionState,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { startTransition, type FormEvent, useActionState, useId, useRef, useState } from "react";
 
 import { ShowCard, type ShowCardDetails } from "@/components/ShowCard";
 import {
-  adminInputClassName as inputBase,
+  describedBy,
+  Field,
   FieldError,
+  FormError,
   SubmitButton,
+  adminInputClassName as inputBase,
+  useFocusOnError,
 } from "@/components/admin/FormControls";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import type { Show } from "@/content/schema";
@@ -22,6 +18,7 @@ import type { Locale, Translations } from "@/i18n/translations";
 import { initialAdminFormState, type AdminFormState } from "@/lib/admin-form-state";
 import { combineShowDateTime, getShowDateTimeFields } from "@/lib/formatters";
 import { submitAdminFormWithImage } from "@/lib/admin-image-upload";
+import { getResolvedHasHappened } from "@/lib/shows";
 
 type ShowFormProps = {
   action: (prevState: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -59,8 +56,8 @@ function createInitialDraft(initialValues: Show | undefined): ShowDraft {
   return {
     showDate: parsedDateTime.date,
     showTime: parsedDateTime.time,
-    hasHappened: initialValues?.hasHappened ?? false,
-    isPast: initialValues?.hasHappened ?? false,
+    hasHappened: initialValues?.hasHappened === true,
+    isPast: initialValues ? getResolvedHasHappened(initialValues) : false,
     venue: initialValues?.venue ?? "",
     city: initialValues?.city ?? "",
     timeFrame: initialValues?.timeFrame ?? "",
@@ -71,18 +68,24 @@ function createInitialDraft(initialValues: Show | undefined): ShowDraft {
   };
 }
 
-function createDraftFromFormData(formData: FormData): ShowDraft {
+function createDraftFromFormData(formData: FormData, saved: Show | undefined): ShowDraft {
   const showDate = String(formData.get("showDate") ?? "");
   const showTime = String(formData.get("showTime") ?? "");
   const hasHappened = formData.get("hasHappened") === "on";
   const combinedDate = showDate && showTime ? combineShowDateTime(showDate, showTime) : "";
-  const parsedDate = combinedDate ? Date.parse(combinedDate) : Number.NaN;
+
+  // Mirrors the save: a stored tick is dropped when the show moves to an upcoming date.
+  const clearsSavedTick =
+    saved?.hasHappened === true &&
+    combinedDate !== "" &&
+    Date.parse(combinedDate) !== Date.parse(saved.date) &&
+    !getResolvedHasHappened({ date: combinedDate });
 
   return {
     showDate,
     showTime,
     hasHappened,
-    isPast: hasHappened || (!Number.isNaN(parsedDate) && parsedDate < Date.now()),
+    isPast: !clearsSavedTick && getResolvedHasHappened({ date: combinedDate, hasHappened }),
     venue: String(formData.get("venue") ?? ""),
     city: String(formData.get("city") ?? ""),
     timeFrame: String(formData.get("timeFrame") ?? ""),
@@ -109,6 +112,13 @@ export function ShowForm({
   const hasHappenedId = useId();
   const hasHappenedHintId = useId();
   const previewHeadingId = useId();
+  const dateId = useId();
+  const timeId = useId();
+  const dateErrorId = useId();
+  const timezoneHintId = useId();
+  const pricingHintId = useId();
+  // Fixed at mount: it must describe the data these fields were filled from.
+  const [version] = useState(initialValues?.updatedAt);
   const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<ShowDraft>(() => createInitialDraft(initialValues));
   const [previewImageUrl, setPreviewImageUrl] = useState<string | undefined>(
@@ -120,11 +130,7 @@ export function ShowForm({
     time: draft.showTime,
   };
 
-  useEffect(() => {
-    if (state.status === "error") {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    }
-  }, [state]);
+  useFocusOnError(state, formRef);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -145,7 +151,7 @@ export function ShowForm({
   };
 
   const handleDraftChange = (event: FormEvent<HTMLFormElement>) => {
-    setDraft(createDraftFromFormData(new FormData(event.currentTarget)));
+    setDraft(createDraftFromFormData(new FormData(event.currentTarget), initialValues));
   };
 
   const previewShow: ShowCardDetails = {
@@ -170,177 +176,189 @@ export function ShowForm({
       onChange={handleDraftChange}
       className="mt-6 grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)] lg:items-start"
     >
-      {state.message ? (
-        <p
-          role="alert"
-          className="border-2 border-highlight bg-bg px-4 py-3 text-sm font-semibold text-highlight lg:col-span-2"
-        >
-          {state.message}
-        </p>
-      ) : null}
+      <FormError message={state.message} className="lg:col-span-2" />
 
-      {initialValues?.id ? <input type="hidden" name="id" value={initialValues.id} /> : null}
+      {initialValues?.id ? (
+        <>
+          <input type="hidden" name="id" value={initialValues.id} />
+          <input type="hidden" name="version" value={version} />
+        </>
+      ) : null}
 
       <div className="grid min-w-0 gap-5 sm:gap-6">
         <fieldset className="grid gap-4 border-2 border-text p-4 sm:grid-cols-2 sm:p-5">
           <legend className="mb-2 px-1 text-sm font-bold text-text">Show Date & Time</legend>
 
-          <label className="text-sm font-medium text-text-muted">
-            Date
+          <div>
+            <label htmlFor={dateId} className="block text-sm font-medium text-text-muted">
+              Date
+            </label>
             <input
+              id={dateId}
               type="date"
               name="showDate"
               required
               defaultValue={parsedDateTime.date}
               className={`${inputBase} ${state.fieldErrors?.date ? "border-highlight" : "border-text"} tabular-nums`}
               aria-invalid={Boolean(state.fieldErrors?.date)}
+              aria-describedby={describedBy(
+                Boolean(state.fieldErrors?.date) && dateErrorId,
+                timezoneHintId,
+              )}
             />
-          </label>
+          </div>
 
-          <label className="text-sm font-medium text-text-muted">
-            Time
+          <div>
+            <label htmlFor={timeId} className="block text-sm font-medium text-text-muted">
+              Time
+            </label>
             <input
+              id={timeId}
               type="time"
               name="showTime"
               required
               defaultValue={parsedDateTime.time}
               className={`${inputBase} ${state.fieldErrors?.date ? "border-highlight" : "border-text"} tabular-nums`}
               aria-invalid={Boolean(state.fieldErrors?.date)}
+              aria-describedby={describedBy(
+                Boolean(state.fieldErrors?.date) && dateErrorId,
+                timezoneHintId,
+              )}
             />
-          </label>
+          </div>
 
           {state.fieldErrors?.date ? (
             <div className="sm:col-span-2">
-              <FieldError message={state.fieldErrors.date} />
+              <FieldError id={dateErrorId} message={state.fieldErrors.date} />
             </div>
           ) : null}
 
-          <p className="text-xs text-text-dim sm:col-span-2">Timezone: SAST (UTC+02:00)</p>
+          <p id={timezoneHintId} className="text-xs text-text-dim sm:col-span-2">
+            Timezone: SAST (UTC+02:00)
+          </p>
         </fieldset>
 
         <fieldset className="border-2 border-text p-4 sm:p-5">
           <legend className="px-1 text-sm font-bold text-text">Show Status</legend>
-          <div className="mt-3 flex items-start gap-3">
+          <label htmlFor={hasHappenedId} className="mt-2 flex min-h-11 items-center gap-3">
             <input
               id={hasHappenedId}
               name="hasHappened"
               type="checkbox"
               value="on"
-              defaultChecked={initialValues?.hasHappened ?? false}
+              defaultChecked={initialValues?.hasHappened === true}
               aria-describedby={hasHappenedHintId}
-              className="mt-0.5 h-4 w-4 accent-[var(--highlight)]"
+              className="h-5 w-5 shrink-0 accent-[var(--highlight)]"
             />
-            <div className="min-w-0">
-              <label htmlFor={hasHappenedId} className="block text-sm font-medium text-text">
-                Already happened
-              </label>
-              <p id={hasHappenedHintId} className="mt-1 text-xs text-text-muted">
-                Past dates are marked automatically. Use this to archive a show early.
-              </p>
-            </div>
-          </div>
+            <span className="text-sm font-medium text-text">Mark as already happened</span>
+          </label>
+          <p id={hasHappenedHintId} className="mt-1 text-xs text-text-muted">
+            Shows move to past on their own at 04:00 the morning after the show date. Tick this only
+            to move a show to past early. Saving a ticked show with a new upcoming date clears an
+            earlier tick.
+          </p>
         </fieldset>
 
-        <label className="text-sm font-medium text-text-muted">
-          Venue
-          <input
-            name="venue"
-            required
-            defaultValue={initialValues?.venue ?? ""}
-            className={`${inputBase} ${state.fieldErrors?.venue ? "border-highlight" : "border-text"}`}
-            placeholder="The Waiting Room"
-            aria-invalid={Boolean(state.fieldErrors?.venue)}
-          />
-          <FieldError message={state.fieldErrors?.venue} />
-        </label>
+        <Field label="Venue" error={state.fieldErrors?.venue}>
+          {(control) => (
+            <input
+              {...control}
+              name="venue"
+              required
+              defaultValue={initialValues?.venue ?? ""}
+              placeholder="The Waiting Room"
+            />
+          )}
+        </Field>
 
-        <label className="text-sm font-medium text-text-muted">
-          City
-          <input
-            name="city"
-            required
-            defaultValue={initialValues?.city ?? ""}
-            className={`${inputBase} ${state.fieldErrors?.city ? "border-highlight" : "border-text"}`}
-            placeholder="Cape Town, WC"
-            aria-invalid={Boolean(state.fieldErrors?.city)}
-          />
-          <FieldError message={state.fieldErrors?.city} />
-        </label>
+        <Field label="City" error={state.fieldErrors?.city}>
+          {(control) => (
+            <input
+              {...control}
+              name="city"
+              required
+              defaultValue={initialValues?.city ?? ""}
+              placeholder="Cape Town, WC"
+            />
+          )}
+        </Field>
 
-        <label className="text-sm font-medium text-text-muted">
-          Time Frame (optional)
-          <input
-            name="timeFrame"
-            defaultValue={initialValues?.timeFrame ?? ""}
-            className={`${inputBase} ${state.fieldErrors?.timeFrame ? "border-highlight" : "border-text"}`}
-            placeholder="6pm - late or 6pm - 8pm"
-            aria-invalid={Boolean(state.fieldErrors?.timeFrame)}
-          />
-          <FieldError message={state.fieldErrors?.timeFrame} />
-          <p className="mt-2 text-xs text-text-dim">
-            Freeform display text for the event window or running time.
-          </p>
-        </label>
+        <Field
+          label="Time Frame (optional)"
+          error={state.fieldErrors?.timeFrame}
+          hint="Freeform display text for the event window or running time."
+        >
+          {(control) => (
+            <input
+              {...control}
+              name="timeFrame"
+              defaultValue={initialValues?.timeFrame ?? ""}
+              placeholder="6pm - late or 6pm - 8pm"
+            />
+          )}
+        </Field>
 
-        <fieldset className="grid gap-4 border-2 border-text p-4 sm:grid-cols-2 sm:p-5">
+        <fieldset
+          aria-describedby={pricingHintId}
+          className="grid gap-4 border-2 border-text p-4 sm:grid-cols-2 sm:p-5"
+        >
           <legend className="px-1 text-sm font-bold text-text">Ticket Pricing</legend>
 
-          <label className="text-sm font-medium text-text-muted">
-            Online Price (optional)
-            <input
-              name="priceOnline"
-              defaultValue={initialValues?.priceOnline ?? ""}
-              className={`${inputBase} ${state.fieldErrors?.priceOnline ? "border-highlight" : "border-text"} tabular-nums`}
-              placeholder="R180 pre-sale"
-              aria-invalid={Boolean(state.fieldErrors?.priceOnline)}
-            />
-            <FieldError message={state.fieldErrors?.priceOnline} />
-          </label>
+          <Field label="Online Price (optional)" error={state.fieldErrors?.priceOnline}>
+            {(control) => (
+              <input
+                {...control}
+                className={`${control.className} tabular-nums`}
+                name="priceOnline"
+                defaultValue={initialValues?.priceOnline ?? ""}
+                placeholder="R180 pre-sale"
+              />
+            )}
+          </Field>
 
-          <label className="text-sm font-medium text-text-muted">
-            Door Price (optional)
-            <input
-              name="priceDoor"
-              defaultValue={initialValues?.priceDoor ?? ""}
-              className={`${inputBase} ${state.fieldErrors?.priceDoor ? "border-highlight" : "border-text"} tabular-nums`}
-              placeholder="R220 at the door"
-              aria-invalid={Boolean(state.fieldErrors?.priceDoor)}
-            />
-            <FieldError message={state.fieldErrors?.priceDoor} />
-          </label>
+          <Field label="Door Price (optional)" error={state.fieldErrors?.priceDoor}>
+            {(control) => (
+              <input
+                {...control}
+                className={`${control.className} tabular-nums`}
+                name="priceDoor"
+                defaultValue={initialValues?.priceDoor ?? ""}
+                placeholder="R220 at the door"
+              />
+            )}
+          </Field>
 
-          <p className="text-xs text-text-dim sm:col-span-2">
+          <p id={pricingHintId} className="text-xs text-text-dim sm:col-span-2">
             Split prices will display with icons on the public shows page. If these are empty, the
             general price below is used as a fallback.
           </p>
         </fieldset>
 
-        <label className="text-sm font-medium text-text-muted">
-          General Price (optional fallback)
-          <input
-            name="price"
-            defaultValue={initialValues?.price ?? ""}
-            className={`${inputBase} ${state.fieldErrors?.price ? "border-highlight" : "border-text"} tabular-nums`}
-            placeholder="R200 or Free"
-            aria-invalid={Boolean(state.fieldErrors?.price)}
-          />
-          <FieldError message={state.fieldErrors?.price} />
-        </label>
+        <Field label="General Price (optional fallback)" error={state.fieldErrors?.price}>
+          {(control) => (
+            <input
+              {...control}
+              className={`${control.className} tabular-nums`}
+              name="price"
+              defaultValue={initialValues?.price ?? ""}
+              placeholder="R200 or Free"
+            />
+          )}
+        </Field>
 
-        <label className="text-sm font-medium text-text-muted">
-          Ticket URL (optional)
-          <input
-            name="ticketUrl"
-            type="url"
-            inputMode="url"
-            spellCheck={false}
-            defaultValue={initialValues?.ticketUrl ?? ""}
-            className={`${inputBase} ${state.fieldErrors?.ticketUrl ? "border-highlight" : "border-text"}`}
-            placeholder="https://tickets.example.com/show"
-            aria-invalid={Boolean(state.fieldErrors?.ticketUrl)}
-          />
-          <FieldError message={state.fieldErrors?.ticketUrl} />
-        </label>
+        <Field label="Ticket URL (optional)" error={state.fieldErrors?.ticketUrl}>
+          {(control) => (
+            <input
+              {...control}
+              name="ticketUrl"
+              type="url"
+              inputMode="url"
+              spellCheck={false}
+              defaultValue={initialValues?.ticketUrl ?? ""}
+              placeholder="https://tickets.example.com/show"
+            />
+          )}
+        </Field>
 
         <ImageUploadField
           label="Show photo (optional)"
@@ -356,13 +374,14 @@ export function ShowForm({
         className="min-w-0 border-2 border-dashed border-text p-4 sm:p-5 lg:sticky lg:top-20"
       >
         <p className="kicker text-highlight">Live preview</p>
-        <h3 id={previewHeadingId} className="mt-2 text-base font-semibold text-text">
+        <h2 id={previewHeadingId} className="mt-2 text-base font-semibold text-text">
           Public show card
-        </h3>
+        </h2>
         <p className="mt-2 text-xs leading-5 text-text-muted">
           This matches the show card visitors will see. Ticket links are disabled while editing.
         </p>
-        <div className="mt-4">
+        {/* The preview follows the visitor's language, unlike the rest of admin. */}
+        <div lang={locale} className="mt-4">
           <ShowCard
             show={previewShow}
             locale={locale}

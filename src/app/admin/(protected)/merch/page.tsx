@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
+import { auth } from "@/auth";
 import { ContentImage } from "@/components/ContentImage";
 import { AdminNotice } from "@/components/admin/AdminNotice";
 import { DeleteButton } from "@/components/admin/DeleteButton";
@@ -7,12 +11,15 @@ import { deleteMerchAction } from "@/lib/admin-actions";
 import { readMerch } from "@/lib/content-store";
 import { isReadOnlyDeployment } from "@/lib/runtime-environment";
 
+export const metadata: Metadata = { title: "Merch" };
+
 export default async function AdminMerchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  const { saved } = await searchParams;
+  if (!(await auth())?.user) redirect("/admin");
+  const { saved, error } = await searchParams;
   const items = await readMerch();
   const readOnly = isReadOnlyDeployment();
 
@@ -20,7 +27,7 @@ export default async function AdminMerchPage({
     <section className="panel p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="headline text-3xl">Merch</h2>
+          <h1 className="headline text-3xl">Merch</h1>
           <p className="mt-2 text-sm text-text-muted">Manage merch items and store links.</p>
         </div>
         {!readOnly ? (
@@ -29,7 +36,8 @@ export default async function AdminMerchPage({
           </Link>
         ) : null}
       </div>
-      <AdminNotice value={saved} entity="Merch item" />
+      {/* New key per request: repeat results keep the same URL but must be announced again. */}
+      <AdminNotice key={randomUUID()} value={saved} error={error} entity="Merch item" />
 
       {items.length === 0 ? (
         <div className="mt-6 border-2 border-dashed border-text p-6 text-sm text-text-muted">
@@ -60,22 +68,24 @@ export default async function AdminMerchPage({
                   <div className="grid w-full gap-2 sm:w-auto sm:items-center">
                     <Link
                       href={`/admin/merch/${item.id}`}
+                      aria-label={`Edit ${item.name}`}
                       className="btn-zine-red w-full sm:w-auto"
                     >
                       Edit
                     </Link>
                     <form action={deleteMerchAction} className="w-full sm:w-auto">
                       <input type="hidden" name="id" value={item.id} />
-                      <DeleteButton confirmMessage="Delete this merch item?" />
+                      <DeleteButton itemName={item.name} />
                     </form>
                   </div>
                 ) : null}
               </div>
               <a
-                className="mt-4 inline-flex break-all text-xs font-bold text-highlight underline underline-offset-4"
+                className="mt-4 inline-flex min-h-11 items-center break-all text-xs font-bold text-highlight underline underline-offset-4"
                 href={item.href}
                 target="_blank"
                 rel="noreferrer"
+                aria-label={`Store link: ${item.name} (opens in a new tab)`}
               >
                 Store link
               </a>
