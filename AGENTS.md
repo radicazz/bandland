@@ -63,7 +63,8 @@ These classes are in `globals.css` ("Zine kit"). They are CSS/SVG only, use no r
   - `01-guitar-bass`: guitarist and red-haired bassist, bass neck in the foreground.
   - `02-guitarist`: headbanging guitarist, the guitar-in-hand hero shot.
   - `03-drummer`: drummer singing at the kit.
-- The originals in `public/slideshow/` stay untouched; `01` and `02` are the OG/Twitter images via `src/config/embed.ts`, `03` is kept as the drummer source.
+- The originals in `public/slideshow/` stay untouched as the photo sources.
+- The link preview image is `src/app/opengraph-image.jpg` (with `opengraph-image.alt.txt`). It is rendered from `scripts/share-card.html`, which uses the site stylesheets and photos; re-render it when the look changes.
 - To make new versions, use ImageMagick: Rec709 grayscale, sigmoidal contrast 7x45%, a 22% blend of an `h6x6o` ordered-dither halftone, and Gaussian noise. Export WebP at quality 68-70, at most 200 KB.
 
 ## Tech Stack (Current)
@@ -210,8 +211,7 @@ SEO:
 
 - `src/app/sitemap.ts`
 - `src/app/robots.ts`
-- `src/app/opengraph-image.tsx` (edge runtime)
-- `src/app/twitter-image.tsx` (edge runtime)
+- `src/app/opengraph-image.jpg` (static share image, also used for Twitter cards)
 
 ## Accessibility Requirements
 
@@ -240,7 +240,7 @@ SEO:
 - Static generation where possible
 - Optimise images (next/image). Use the pre-processed `public/photos/` WebPs (each 200 KB or less) instead of filtering large originals.
 - Textures are CSS/SVG (feTurbulence data URIs, gradients, clip-paths), never large rasters.
-- Edge runtime for OG/Twitter images
+- The share image is a static JPEG under 300 KB
 - No WebGL: the old three.js guitar (~242 KB gzip chunk) is gone. `/` loads about 198 KB gzip of JS (Next/React runtime plus the player islands), measured with `gzip -9` over the page's script tags. The hero guitarist photo is the LCP image (`preload`).
 
 ## Development Workflow

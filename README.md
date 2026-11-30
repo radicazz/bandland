@@ -31,7 +31,8 @@ Copy the generated `ADMIN_PASSWORD_HASH` and `AUTH_SECRET` into the appropriate 
 - Admin photos upload directly to the public media Blob store and render through `next/image`.
 - Site identity and social links live in `src/config/site.ts`.
 - Translations live in `src/i18n/translations.ts`.
-- Band photos: processed black-and-white crops in `public/photos/` (used on the pages) made from the originals in `public/slideshow/` (OG/Twitter images via `src/config/embed.ts`).
+- Band photos: processed black-and-white crops in `public/photos/` (used on the pages) made from the originals in `public/slideshow/`.
+- Link preview image: `src/app/opengraph-image.jpg`, rendered from `scripts/share-card.html` (instructions are at the top of that file).
 - The featured track for the Play button is `public/audio/engel-uit-die-hemel.mp3` (`site.featuredTrack`).
 
 Production intentionally starts empty. Add the first shows and merch through `/admin` after deployment.

@@ -80,7 +80,7 @@ Pseudo-elements do not render on `<img>`, which is why `.halftone` and `.photo-f
 
 ## Photos
 
-Use real band photos only, never generated imagery. `public/photos/` holds processed copies of `public/slideshow/*`: high-contrast black and white with a little halftone and grain, in wide and tall crops (plus a square guitar-and-bass crop). The originals stay untouched as the OG/Twitter images.
+Use real band photos only, never generated imagery. `public/photos/` holds processed copies of `public/slideshow/*`: high-contrast black and white with a little halftone and grain, in wide and tall crops (plus a square guitar-and-bass crop). The originals stay untouched. The link preview card (`src/app/opengraph-image.jpg`) is rendered from `scripts/share-card.html` using the same styles and photos.
 
 - `01-guitar-bass-{wide,tall,square}.webp`: guitarist and red-haired bassist, with the bass neck in front.
 - `02-guitarist-{wide,tall}.webp`: headbanging guitarist, guitar in hand. This is the hero shot.

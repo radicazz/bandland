@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { ErrorMessagesProvider } from "@/components/ErrorMessagesProvider";
 import { PlaybackProvider } from "@/components/player/PlaybackProvider";
 import { PlayerBar } from "@/components/player/PlayerBar";
-import { embed, getMetadataBase } from "@/config/embed";
+import { getMetadataBase } from "@/config/embed";
 import { site } from "@/config/site";
 import { getSiteSettings } from "@/content/settings";
 import { getTranslationsFromCookies } from "@/i18n/server";
@@ -48,27 +48,15 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s · ${site.name}`,
     },
     description,
+    // Titles, descriptions and the share image (app/opengraph-image.jpg) are filled in
+    // per page by Next, so each page's preview matches that page.
     openGraph: {
-      title: site.name,
-      description,
       type: "website",
       siteName: site.name,
       locale: ogLocale,
-      url: "/",
-      images: [
-        {
-          url: embed.og.path,
-          width: embed.og.width,
-          height: embed.og.height,
-          alt: embed.og.alt,
-        },
-      ],
     },
     twitter: {
       card: "summary_large_image",
-      title: site.name,
-      description,
-      images: [embed.twitter.path],
     },
   };
 }
