@@ -14,9 +14,14 @@ import {
   type SiteSettings,
 } from "@/content/schema";
 import { getDefaultSettings } from "@/content/settings-defaults";
+import { parseStoredMerch, parseStoredSettings, parseStoredShows } from "@/content/stored";
 import { getDataNamespace, requireWritableDeployment } from "@/lib/runtime-environment";
 
 const MAX_MUTATION_ATTEMPTS = 4;
+/** The audit log is written right after every content save, so it sees more contention. */
+const MAX_AUDIT_ATTEMPTS = 8;
+const RETRY_BASE_DELAY_MS = 40;
+const RETRY_MAX_DELAY_MS = 400;
 const MAX_AUDIT_ENTRIES = 100;
 
 const CONTENT_FILES = {
@@ -27,7 +32,24 @@ const CONTENT_FILES = {
 } as const;
 
 type ContentKey = keyof typeof CONTENT_FILES;
-type MutationResult<T, R> = { data: T; result: R };
+
+/**
+ * What a mutation returns. Returning the same `data` array/object it was given (by
+ * reference) means "nothing to change": no write is made and `result` is returned as is.
+ */
+export type MutationResult<T, R> = { data: T; result: R };
+
+type Parsed<T> = { data: T; preserved: unknown[] };
+
+type ContentDocument<T> = {
+  key: ContentKey;
+  /** Validates what is written. */
+  schema: z.ZodType<T>;
+  /** Reads what is stored; may set aside records it cannot read (kept on write). */
+  parse: (raw: unknown) => Parsed<T>;
+  fallback: () => T;
+  maxAttempts?: number;
+};
 
 export class ContentConflictError extends Error {
   constructor() {
@@ -48,50 +70,89 @@ function getContentPath(key: ContentKey) {
   return `content/${getDataNamespace()}/${CONTENT_FILES[key]}`;
 }
 
-async function readSnapshot<T>(key: ContentKey, schema: z.ZodType<T>, fallback: T) {
-  const response = await get(getContentPath(key), {
+function fetchBlob(key: ContentKey) {
+  return get(getContentPath(key), {
     access: "private",
     token: getContentToken(),
     useCache: false,
   });
+}
 
+async function readSnapshot<T>(document: ContentDocument<T>) {
+  const response = await fetchBlob(document.key);
   if (!response) {
-    return { data: schema.parse(fallback), etag: null };
+    return { data: document.fallback(), preserved: [] as unknown[], etag: null };
   }
 
   const raw = await new Response(response.stream).text();
-  return {
-    data: schema.parse(JSON.parse(raw)),
-    etag: response.blob.etag,
-  };
+  return { ...document.parse(JSON.parse(raw)), etag: response.blob.etag || "" };
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Full-jitter exponential backoff, so racing writers do not retry in lockstep. */
+function retryDelay(attempt: number) {
+  const ceiling = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** attempt);
+  return Math.random() * ceiling;
+}
+
+/**
+ * A create (`allowOverwrite: false`) only conflicts if the document now exists, i.e.
+ * someone else created it first or an earlier attempt of ours landed. Any other error,
+ * including a create rejected for another reason, is a real failure.
+ */
+async function isCreateConflict(key: ContentKey, error: unknown) {
+  if (!(error instanceof BlobError)) return false;
+  try {
+    return (await fetchBlob(key)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 async function mutateJson<T, R>(
-  key: ContentKey,
-  schema: z.ZodType<T>,
-  fallback: T,
+  document: ContentDocument<T>,
   mutate: (current: T) => MutationResult<T, R> | Promise<MutationResult<T, R>>,
 ) {
   requireWritableDeployment();
-  for (let attempt = 0; attempt < MAX_MUTATION_ATTEMPTS; attempt += 1) {
-    const current = await readSnapshot(key, schema, fallback);
+  const maxAttempts = document.maxAttempts ?? MAX_MUTATION_ATTEMPTS;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (attempt > 0) await wait(retryDelay(attempt));
+
+    const current = await readSnapshot(document);
+    if (current.etag === "") {
+      // Without an etag the write would be unconditional and could overwrite a newer copy.
+      throw new Error(`Stored ${document.key} has no etag; refusing to overwrite it.`);
+    }
+
     const mutation = await mutate(current.data);
-    const validated = schema.parse(mutation.data);
+    if (Object.is(mutation.data, current.data)) {
+      return mutation.result;
+    }
+
+    const validated = document.schema.parse(mutation.data);
+    const body =
+      Array.isArray(validated) && current.preserved.length > 0
+        ? [...validated, ...current.preserved]
+        : validated;
 
     try {
-      await put(getContentPath(key), `${JSON.stringify(validated, null, 2)}\n`, {
+      await put(getContentPath(document.key), `${JSON.stringify(body, null, 2)}\n`, {
         access: "private",
         token: getContentToken(),
         contentType: "application/json",
         cacheControlMaxAge: 60,
-        allowOverwrite: current.etag !== null,
-        ...(current.etag ? { ifMatch: current.etag } : {}),
+        ...(current.etag === null
+          ? { allowOverwrite: false }
+          : { allowOverwrite: true, ifMatch: current.etag }),
       });
       return mutation.result;
     } catch (error) {
       const isConflict =
         error instanceof BlobPreconditionFailedError ||
-        (current.etag === null && error instanceof BlobError);
+        (current.etag === null && (await isCreateConflict(document.key, error)));
       if (!isConflict) {
         throw error;
       }
@@ -101,18 +162,53 @@ async function mutateJson<T, R>(
   throw new ContentConflictError();
 }
 
+const showsDocument: ContentDocument<Show[]> = {
+  key: "shows",
+  schema: showSchema.array(),
+  parse: (raw) => {
+    const { valid, invalid } = parseStoredShows(raw);
+    return { data: valid, preserved: invalid };
+  },
+  fallback: () => [],
+};
+
+const merchDocument: ContentDocument<MerchItem[]> = {
+  key: "merch",
+  schema: merchItemSchema.array(),
+  parse: (raw) => {
+    const { valid, invalid } = parseStoredMerch(raw);
+    return { data: valid, preserved: invalid };
+  },
+  fallback: () => [],
+};
+
+const settingsDocument: ContentDocument<SiteSettings> = {
+  key: "settings",
+  schema: siteSettingsSchema,
+  parse: (raw) => ({ data: parseStoredSettings(raw), preserved: [] }),
+  fallback: getDefaultSettings,
+};
+
+const auditDocument: ContentDocument<AdminAuditEntry[]> = {
+  key: "audit",
+  schema: adminAuditSchema.array(),
+  parse: (raw) => ({ data: adminAuditSchema.array().parse(raw), preserved: [] }),
+  fallback: () => [],
+  maxAttempts: MAX_AUDIT_ATTEMPTS,
+};
+
 export async function readShows() {
-  return (await readSnapshot("shows", showSchema.array(), [])).data;
+  return (await readSnapshot(showsDocument)).data;
 }
 
 export async function mutateShows<R>(
   mutate: (shows: Show[]) => MutationResult<Show[], R> | Promise<MutationResult<Show[], R>>,
 ) {
-  return mutateJson("shows", showSchema.array(), [], mutate);
+  return mutateJson(showsDocument, mutate);
 }
 
 export async function readMerch() {
-  return (await readSnapshot("merch", merchItemSchema.array(), [])).data;
+  return (await readSnapshot(merchDocument)).data;
 }
 
 export async function mutateMerch<R>(
@@ -120,11 +216,11 @@ export async function mutateMerch<R>(
     items: MerchItem[],
   ) => MutationResult<MerchItem[], R> | Promise<MutationResult<MerchItem[], R>>,
 ) {
-  return mutateJson("merch", merchItemSchema.array(), [], mutate);
+  return mutateJson(merchDocument, mutate);
 }
 
 export async function readSettings() {
-  return (await readSnapshot("settings", siteSettingsSchema, getDefaultSettings())).data;
+  return (await readSnapshot(settingsDocument)).data;
 }
 
 export async function mutateSettings<R>(
@@ -132,16 +228,18 @@ export async function mutateSettings<R>(
     settings: SiteSettings,
   ) => MutationResult<SiteSettings, R> | Promise<MutationResult<SiteSettings, R>>,
 ) {
-  return mutateJson("settings", siteSettingsSchema, getDefaultSettings(), mutate);
+  return mutateJson(settingsDocument, mutate);
 }
 
 export async function readAudit() {
-  return (await readSnapshot("audit", adminAuditSchema.array(), [])).data;
+  return (await readSnapshot(auditDocument)).data;
 }
 
+/** Appends an entry once: a replayed append with the same id is a no-op. */
 export async function appendAuditEntry(entry: AdminAuditEntry) {
-  return mutateJson("audit", adminAuditSchema.array(), [], (entries) => ({
-    data: [entry, ...entries].slice(0, MAX_AUDIT_ENTRIES),
-    result: undefined,
-  }));
+  return mutateJson(auditDocument, (entries) =>
+    entries.some((existing) => existing.id === entry.id)
+      ? { data: entries, result: undefined }
+      : { data: [entry, ...entries].slice(0, MAX_AUDIT_ENTRIES), result: undefined },
+  );
 }

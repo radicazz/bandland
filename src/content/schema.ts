@@ -3,14 +3,6 @@ import { isHttpsUrl } from "@/lib/public-url";
 
 const httpsUrl = z.string().refine(isHttpsUrl, "Use a link starting with https://");
 
-function deriveHasHappenedFromDate(date: string) {
-  const parsed = Date.parse(date);
-  if (Number.isNaN(parsed)) {
-    return false;
-  }
-  return parsed < Date.now();
-}
-
 export const showInputSchema = z.object({
   date: z.string().datetime({ offset: true }),
   hasHappened: z.boolean(),
@@ -23,20 +15,15 @@ export const showInputSchema = z.object({
   ticketUrl: httpsUrl.optional(),
 });
 
-export const showSchema = showInputSchema
-  .extend({
-    id: z.string().uuid(),
-    // Backward-compatible for older prod content files; missing values are auto-derived.
-    hasHappened: showInputSchema.shape.hasHappened.optional(),
-    ticketUrl: z.string().url().optional(),
-    imageUrl: z.string().url().optional(),
-    createdAt: z.string().datetime({ offset: true }),
-    updatedAt: z.string().datetime({ offset: true }),
-  })
-  .transform((show) => ({
-    ...show,
-    hasHappened: show.hasHappened === true || deriveHasHappenedFromDate(show.date),
-  }));
+export const showSchema = showInputSchema.extend({
+  id: z.string().uuid(),
+  // Only the admin's manual "happened" tick. Past/upcoming is derived from the date when
+  // reading (getResolvedHasHappened in src/lib/shows.ts); never derive it into storage.
+  hasHappened: showInputSchema.shape.hasHappened.optional(),
+  imageUrl: httpsUrl.optional(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
 
 export type Show = z.infer<typeof showSchema>;
 
@@ -49,9 +36,8 @@ export const merchInputSchema = z.object({
 });
 
 export const merchItemSchema = merchInputSchema.extend({
-  href: z.string().url(),
   id: z.string().uuid(),
-  imageUrl: z.string().url().optional(),
+  imageUrl: httpsUrl.optional(),
   createdAt: z.string().datetime({ offset: true }),
   updatedAt: z.string().datetime({ offset: true }),
 });
@@ -86,11 +72,6 @@ export const SOCIAL_PLATFORMS = [
 ] as const;
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 
-const httpUrl = z
-  .string()
-  .url()
-  .refine((value) => /^https?:\/\//i.test(value), "Use a link starting with https://");
-
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 
 const ALLOWED_EMBED_HOSTS = ["open.spotify.com", "embed.music.apple.com"];
@@ -108,7 +89,7 @@ export function normalizeEmbedUrl(value: string) {
   }
 }
 
-const embedUrl = httpUrl.transform(normalizeEmbedUrl).refine((value) => {
+const embedUrl = httpsUrl.transform(normalizeEmbedUrl).refine((value) => {
   try {
     const url = new URL(value);
     return (
@@ -126,6 +107,8 @@ export const widgetSettingSchema = z.object({
   width: z.enum(WIDGET_WIDTHS),
 });
 
+const socialLinkSchema = z.object({ label: z.enum(SOCIAL_PLATFORMS), href: httpsUrl });
+
 export const siteSettingsSchema = z.object({
   hero: z.object({
     tagline: optionalText(160),
@@ -140,14 +123,16 @@ export const siteSettingsSchema = z.object({
   release: z.object({
     title: z.string().trim().min(1, "Title is required").max(120),
     description: optionalText(280),
-    href: httpUrl,
+    href: httpsUrl,
     embedUrl: embedUrl.optional(),
   }),
   footer: z.object({
     tagline: optionalText(160),
     contactEmail: z.string().trim().email("Enter a valid email address"),
   }),
-  socials: z.array(z.object({ label: z.enum(SOCIAL_PLATFORMS), href: httpUrl })),
+  socials: z.array(socialLinkSchema),
+  /** Stamped on every admin save; the settings form sends it back as its version. */
+  updatedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;

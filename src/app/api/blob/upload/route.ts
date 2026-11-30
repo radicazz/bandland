@@ -5,12 +5,31 @@ import { auth } from "@/auth";
 import { ACCEPTED_MEDIA_TYPES, getMediaUploadPrefix, MAX_UPLOAD_BYTES } from "@/lib/media-store";
 import { isReadOnlyDeployment } from "@/lib/runtime-environment";
 
+const UNAUTHORIZED = "Unauthorized";
+const READ_ONLY = "Preview deployments are read-only";
+const INVALID_LOCATION = "Invalid upload location";
+
+/** Errors we raise ourselves and can show; anything else is logged, not echoed. */
+class UploadRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export async function POST(request: Request) {
   const token = process.env.MEDIA_BLOB_READ_WRITE_TOKEN?.trim();
   if (!token) {
     return NextResponse.json({ error: "Media storage is not configured" }, { status: 503 });
   }
-  const body = (await request.json()) as HandleUploadBody;
+  let body: HandleUploadBody;
+  try {
+    body = (await request.json()) as HandleUploadBody;
+  } catch {
+    return NextResponse.json({ error: "Invalid upload request" }, { status: 400 });
+  }
 
   try {
     const response = await handleUpload({
@@ -19,8 +38,8 @@ export async function POST(request: Request) {
       token,
       onBeforeGenerateToken: async (pathname) => {
         const session = await auth();
-        if (!session?.user) throw new Error("Unauthorized");
-        if (isReadOnlyDeployment()) throw new Error("Preview deployments are read-only");
+        if (!session?.user) throw new UploadRejectedError(UNAUTHORIZED, 401);
+        if (isReadOnlyDeployment()) throw new UploadRejectedError(READ_ONLY, 400);
 
         const allowedPrefixes = [getMediaUploadPrefix("shows"), getMediaUploadPrefix("merch")];
         const matchedPrefix = allowedPrefixes.find((prefix) => pathname.startsWith(prefix));
@@ -31,7 +50,7 @@ export async function POST(request: Request) {
             fileName,
           )
         ) {
-          throw new Error("Invalid upload location");
+          throw new UploadRejectedError(INVALID_LOCATION, 400);
         }
 
         return {
@@ -47,8 +66,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json(response);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Upload request failed";
-    const status = message === "Unauthorized" ? 401 : 400;
-    return NextResponse.json({ error: message }, { status });
+    if (error instanceof UploadRejectedError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("[Upload] Upload request failed", error);
+    return NextResponse.json({ error: "Upload request failed" }, { status: 400 });
   }
 }

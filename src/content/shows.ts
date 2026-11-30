@@ -6,7 +6,7 @@ export const getShows = unstable_cache(
   async (): Promise<Show[]> => {
     return readShows();
   },
-  ["shows-data"],
+  ["shows-data-v2"],
   {
     revalidate: 3600, // Cache for 1 hour
     tags: ["shows"],

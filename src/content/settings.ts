@@ -5,7 +5,7 @@ import type { SiteSettings } from "@/content/schema";
 import { getDefaultSettings, normalizeWidgets } from "@/content/settings-defaults";
 import { readSettings } from "@/lib/content-store";
 
-const getCachedSettings = unstable_cache(async () => readSettings(), ["settings-data"], {
+const getCachedSettings = unstable_cache(async () => readSettings(), ["settings-data-v2"], {
   revalidate: 3600,
   tags: ["settings"],
 });
