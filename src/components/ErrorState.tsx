@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 
 import { PageIntro, PageSection } from "@/components/PageSection";
-import { useErrorMessages } from "@/components/ErrorMessagesProvider";
+import { useErrorMessages, useHomeHref } from "@/components/ErrorMessagesProvider";
 
 /** Props Next passes to error.tsx. `retry` re-fetches the segment; `reset` only re-renders. */
 export type ErrorStateProps = {
@@ -23,6 +23,7 @@ export function ErrorState({
   scope = "general",
 }: ErrorStateProps & { scope?: "general" | "shows" | "merch" }) {
   const labels = useErrorMessages();
+  const homeHref = useHomeHref();
   useEffect(() => {
     console.error(`[${scope}] Page error:`, error);
   }, [error, scope]);
@@ -35,7 +36,7 @@ export function ErrorState({
         <button onClick={() => retry()} className="btn-zine-red" type="button">
           {labels.retry}
         </button>
-        <Link href="/" className="btn-zine">
+        <Link href={homeHref} className="btn-zine">
           {labels.home}
         </Link>
       </div>

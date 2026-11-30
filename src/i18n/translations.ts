@@ -30,9 +30,6 @@ export type Translations = {
     tickets: string;
     noShowsTitle: string;
     noShowsDescription: string;
-    /** Shown in the next-show panel when the show list could not be read. */
-    showsErrorTitle: string;
-    showsErrorDescription: string;
     photosLabel: string;
     merchTitle: string;
     allMerchCta: string;
@@ -150,8 +147,6 @@ export const translations: Record<Locale, Translations> = {
       tickets: "Tickets",
       noShowsTitle: "No shows announced",
       noShowsDescription: "New dates land on the shows page first.",
-      showsErrorTitle: "Shows didn't load",
-      showsErrorDescription: "We couldn't reach the show list. Check the shows page in a moment.",
       photosLabel: "Live photos",
       merchTitle: "Merch",
       allMerchCta: "All merch",
@@ -274,9 +269,6 @@ export const translations: Record<Locale, Translations> = {
       tickets: "Kaartjies",
       noShowsTitle: "Geen vertonings aangekondig nie",
       noShowsDescription: "Nuwe datums verskyn eerste op die vertonings-blad.",
-      showsErrorTitle: "Vertonings wou nie laai nie",
-      showsErrorDescription:
-        "Ons kon nie die vertoningslys bereik nie. Kyk weer oor 'n oomblik op die vertonings-blad.",
       photosLabel: "Live foto's",
       merchTitle: "Merch",
       allMerchCta: "Alle merch",

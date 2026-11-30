@@ -6,16 +6,24 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { GUTTER, WIDE } from "@/components/Container";
 import { getSocialLinks, type SocialLink } from "@/components/SocialLinks";
+import { localePath, splitLocalePath } from "@/i18n/routing";
 import type { Locale, Translations } from "@/i18n/translations";
 import { LOCALE_COOKIE } from "@/i18n/translations";
+
+/** Remembers the preferred language for the admin navigation. */
+function saveLocale(locale: Locale) {
+  document.cookie = `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
 
 type SiteHeaderProps = {
   locale: Locale;
   labels: Translations;
   socials?: readonly SocialLink[];
+  /** Set when the header's language differs from the page's (admin is English). */
+  lang?: Locale;
 };
 
-export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
+export function SiteHeader({ locale, labels, socials, lang }: SiteHeaderProps) {
   const socialLinks = getSocialLinks(socials);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
@@ -27,6 +35,8 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
+  const { path: basePath } = splitLocalePath(pathname);
+  const isAdmin = basePath === "/admin" || basePath.startsWith("/admin/");
 
   /**
    * Closing hides the panel (inert), so focus inside it must move or it drops to <body>.
@@ -52,8 +62,14 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
     if (nextLocale === locale) {
       return;
     }
-    document.cookie = `${LOCALE_COOKIE}=${nextLocale}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    router.refresh();
+    saveLocale(nextLocale);
+    if (isAdmin) {
+      router.refresh();
+      return;
+    }
+    router.push(
+      `${localePath(nextLocale, basePath)}${window.location.search}${window.location.hash}`,
+    );
   };
 
   useEffect(() => {
@@ -196,11 +212,12 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
   }, [isMenuOpen, isMobileViewport]);
 
   const navItems = [
-    { href: "/", label: labels.nav.home },
-    { href: "/shows", label: labels.nav.shows },
-    { href: "/merch", label: labels.nav.merch },
+    { path: "/", href: localePath(locale, "/"), label: labels.nav.home },
+    { path: "/shows", href: localePath(locale, "/shows"), label: labels.nav.shows },
+    { path: "/merch", href: localePath(locale, "/merch"), label: labels.nav.merch },
   ] as const;
-  const isCurrent = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const isHome = basePath === "/";
+  const isCurrent = (path: string) => (path === "/" ? isHome : basePath.startsWith(path));
   const barLink = (isActive: boolean) =>
     `inline-flex min-h-11 items-center text-xl font-extrabold tracking-tight text-text underline-offset-[7px] ${
       isActive
@@ -213,21 +230,21 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
     }`;
 
   return (
-    <header className="sticky top-0 z-30 bg-bg">
+    <header lang={lang} className="sticky top-0 z-30 bg-bg">
       <div className={`${WIDE} ${GUTTER} relative`}>
         <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b-2 border-text lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
           <div className="relative flex min-w-0 items-center" ref={menuRef}>
             <Link
-              href="/"
-              aria-current={pathname === "/" ? "page" : undefined}
+              href={localePath(locale, "/")}
+              aria-current={isHome ? "page" : undefined}
               onClick={() => closeMenu()}
-              className={`${barLink(pathname === "/")} lg:hidden`}
+              className={`${barLink(isHome)} lg:hidden`}
             >
               {labels.nav.home}
             </Link>
             <nav aria-label={labels.nav.explore} className="hidden items-center gap-10 lg:flex">
               {navItems.map((item) => {
-                const isActive = isCurrent(item.href);
+                const isActive = isCurrent(item.path);
                 return (
                   <Link
                     key={item.href}
@@ -271,8 +288,8 @@ export function SiteHeader({ locale, labels, socials }: SiteHeaderProps) {
                     </button>
                   </div>
                   <ul className="grid gap-1">
-                    {navItems.map(({ href, label }) => {
-                      const isActive = isCurrent(href);
+                    {navItems.map(({ path, href, label }) => {
+                      const isActive = isCurrent(path);
                       return (
                         <li key={href}>
                           <Link

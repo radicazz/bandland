@@ -21,19 +21,21 @@ function absolute(baseUrl: string, path: string) {
   return new URL(path, baseUrl).toString();
 }
 
-function performer(baseUrl: string): JsonLdObject {
-  return { "@type": "MusicGroup", name: site.name, url: absolute(baseUrl, "/") };
+/** `homePath` is the home page in the page's language: "/" or "/af". */
+function performer(baseUrl: string, homePath: string): JsonLdObject {
+  return { "@type": "MusicGroup", name: site.name, url: absolute(baseUrl, homePath) };
 }
 
 export function buildMusicGroupJsonLd(
   baseUrl: string,
   socials: SiteSettings["socials"],
   description: string,
+  homePath = "/",
 ): JsonLdObject {
   const sameAs = socials.map((social) => social.href).filter((href) => isHttpsUrl(href));
   return {
     "@context": SCHEMA,
-    ...performer(baseUrl),
+    ...performer(baseUrl, homePath),
     description,
     image: absolute(baseUrl, BAND_IMAGE_PATH),
     logo: absolute(baseUrl, LOGO_PATH),
@@ -89,8 +91,15 @@ export function toSastIso(value: string) {
   return `${new Date(ms + SAST_OFFSET_MS).toISOString().slice(0, 19)}+02:00`;
 }
 
-/** One MusicEvent for an upcoming show. */
-export function buildMusicEventJsonLd(baseUrl: string, show: EventShow): JsonLdObject {
+/**
+ * One MusicEvent for an upcoming show. The paths are the shows and home pages in the page's
+ * language ("/shows" and "/", or "/af/shows" and "/af").
+ */
+export function buildMusicEventJsonLd(
+  baseUrl: string,
+  show: EventShow,
+  paths: { shows: string; home: string } = { shows: "/shows", home: "/" },
+): JsonLdObject {
   const offers = buildOffers(show);
   return {
     "@context": SCHEMA,
@@ -99,13 +108,13 @@ export function buildMusicEventJsonLd(baseUrl: string, show: EventShow): JsonLdO
     startDate: toSastIso(show.date),
     eventStatus: `${SCHEMA}/EventScheduled`,
     eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
-    url: absolute(baseUrl, "/shows"),
+    url: absolute(baseUrl, paths.shows),
     location: {
       "@type": "Place",
       name: show.venue,
       address: { "@type": "PostalAddress", addressLocality: show.city },
     },
-    performer: performer(baseUrl),
+    performer: performer(baseUrl, paths.home),
     image: isHttpsUrl(show.imageUrl) ? show.imageUrl : absolute(baseUrl, BAND_IMAGE_PATH),
     ...(offers.length === 1 && offers[0] ? { offers: offers[0] } : {}),
     ...(offers.length > 1 ? { offers } : {}),

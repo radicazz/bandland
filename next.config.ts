@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { localePath, PUBLIC_PATHS } from "./src/i18n/routing";
+import { locales } from "./src/i18n/translations";
 import { getMediaHost } from "./src/config/media";
 
 const mediaHost = getMediaHost(process.env.MEDIA_BLOB_READ_WRITE_TOKEN);
@@ -21,6 +23,13 @@ const reportOnlyPolicy = [
   "worker-src 'self' blob:",
 ].join("; ");
 
+const publicRoutes = locales.flatMap((locale) =>
+  PUBLIC_PATHS.map((path) => ({
+    url: localePath(locale, path),
+    internal: `/public-pages/${locale}${path === "/" ? "" : path}`,
+  })),
+);
+
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_MEDIA_HOST: mediaHost ?? "" },
   images: {
@@ -31,6 +40,26 @@ const nextConfig: NextConfig = {
       ? [{ protocol: "https", hostname: mediaHost, port: "", pathname: "/media/**", search: "" }]
       : [],
   },
+  async redirects() {
+    return [
+      ...PUBLIC_PATHS.map((path) => ({
+        source: path === "/" ? "/en" : `/en${path}`,
+        destination: path,
+        permanent: true,
+      })),
+      ...publicRoutes.map(({ url, internal }) => ({
+        source: internal,
+        destination: url,
+        permanent: true,
+      })),
+    ];
+  },
+  async rewrites() {
+    return publicRoutes.map(({ url, internal }) => ({
+      source: url,
+      destination: internal,
+    }));
+  },
   async headers() {
     if (process.env.NODE_ENV === "development") return [];
     return [
@@ -39,6 +68,10 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Security-Policy-Report-Only", value: reportOnlyPolicy }],
       },
     ];
+  },
+  experimental: {
+    // Public and admin routes use separate root layouts.
+    globalNotFound: true,
   },
   compress: true,
   poweredByHeader: false,

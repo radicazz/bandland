@@ -9,7 +9,7 @@ import {
   type PlaybackStatus,
 } from "./playback";
 
-type PlaybackHost = PlaybackSignal & {
+export type PlaybackHost = PlaybackSignal & {
   /** Starts a fresh driver; the returned cleanup disposes it. StrictMode-safe. */
   attach(): () => void;
 };
@@ -22,8 +22,17 @@ const playFeaturedTrack: DriverFactory = () => createAudioPlayback({ src: site.f
  * A stable facade so consumers keep one object across StrictMode remounts while
  * the underlying driver (its audio element and timers) lives only between
  * attach and detach.
+ *
+ * A `persistent` host keeps its driver when the last provider detaches, and the
+ * next provider to attach picks the same driver up again. The site's own player
+ * is persistent: switching language moves to the other `[locale]` root layout
+ * params, which remounts the whole layout (and this provider) during a client
+ * navigation, and the track has to keep playing through that.
  */
-function createPlaybackHost(createDriver: DriverFactory): PlaybackHost {
+export function createPlaybackHost(
+  createDriver: DriverFactory,
+  { persistent = false }: { persistent?: boolean } = {},
+): PlaybackHost {
   const listeners = new Set<() => void>();
   let driver: PlaybackSignal | null = null;
 
@@ -85,12 +94,13 @@ function createPlaybackHost(createDriver: DriverFactory): PlaybackHost {
       driver = null;
     },
     attach() {
-      const current = createDriver();
+      const current = persistent && driver ? driver : createDriver();
       driver = current;
       const unsubscribe = current.subscribe(notify);
       notify(); // consumers rendered before attach read the new driver's state
       return () => {
         unsubscribe();
+        if (persistent) return;
         current.dispose();
         if (driver === current) driver = null;
         notify();
@@ -99,12 +109,22 @@ function createPlaybackHost(createDriver: DriverFactory): PlaybackHost {
   };
 }
 
+let featuredTrackHost: PlaybackHost | null = null;
+
+/** The site player's host: one per page load, shared by every provider that mounts. */
+function getFeaturedTrackHost(): PlaybackHost {
+  featuredTrackHost ??= createPlaybackHost(playFeaturedTrack, { persistent: true });
+  return featuredTrackHost;
+}
+
 const PlaybackContext = createContext<PlaybackSignal | null>(null);
 
 /**
- * Owns the site's playback. Rendered by the root layout, so the track keeps
- * playing in a background tab (the canvas stops drawing on its own) and across
- * client-side navigation; a full reload resets it.
+ * Owns the site's playback. Rendered by the public root layout, so the track keeps
+ * playing in a background tab (the canvas stops drawing on its own), across
+ * client-side navigation and across the language switch (which remounts the
+ * layout); a full reload resets it. An injected `createDriver` (tests) gets a
+ * host of its own that disposes its driver on unmount.
  */
 export function PlaybackProvider({
   children,
@@ -113,7 +133,9 @@ export function PlaybackProvider({
   children: React.ReactNode;
   createDriver?: DriverFactory;
 }) {
-  const [host] = useState(() => createPlaybackHost(createDriver));
+  const [host] = useState(() =>
+    createDriver === playFeaturedTrack ? getFeaturedTrackHost() : createPlaybackHost(createDriver),
+  );
 
   useEffect(() => host.attach(), [host]);
 

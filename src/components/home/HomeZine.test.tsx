@@ -72,10 +72,13 @@ function withWidgets(
 }
 
 // The root layout owns playback; the page renders inside it.
-async function renderHome(settings: SiteSettings = getDefaultSettings()) {
+async function renderHome(
+  settings: SiteSettings = getDefaultSettings(),
+  locale: "en" | "af" = "en",
+) {
   return render(
     <PlaybackProvider createDriver={simulated}>
-      {await HomeZine({ labels, locale: "en", settings })}
+      {await HomeZine({ labels: translations[locale], locale, settings })}
     </PlaybackProvider>,
   );
 }
@@ -186,20 +189,28 @@ describe("HomeZine", () => {
     );
   });
 
-  it("says the shows didn't load when show storage rejects", async () => {
+  it("throws when show storage rejects, so a failed regeneration keeps the last good page", async () => {
     getShowsMock.mockRejectedValue(new Error("blob down"));
-    await renderHome();
-    const show = section("show") as HTMLElement;
-    expect(within(show).getByRole("heading", { name: labels.home.showsErrorTitle })).toBeVisible();
-    expect(show).toHaveTextContent(labels.home.showsErrorDescription);
-    expect(screen.queryByText(labels.home.noShowsTitle)).not.toBeInTheDocument();
-    expect(within(show).getByRole("link", { name: labels.home.allShowsCta })).toHaveAttribute(
-      "href",
-      "/shows",
-    );
+    await expect(
+      HomeZine({ labels, locale: "en", settings: getDefaultSettings() }),
+    ).rejects.toThrow("blob down");
   });
 
-  it("renders up to three merch items and drops the block when storage rejects", async () => {
+  it("keeps Afrikaans links under /af", async () => {
+    getMerchItemsMock.mockResolvedValue([createMerch({})]);
+    await renderHome(getDefaultSettings(), "af");
+    const af = translations.af;
+    expect(
+      within(section("show") as HTMLElement).getByRole("link", { name: af.home.allShowsCta }),
+    ).toHaveAttribute("href", "/af/shows");
+    expect(
+      within(section("merch") as HTMLElement).getByRole("link", {
+        name: new RegExp(af.home.allMerchCta),
+      }),
+    ).toHaveAttribute("href", "/af/merch");
+  });
+
+  it("renders up to three merch items and throws when merch storage rejects", async () => {
     getMerchItemsMock.mockResolvedValue(
       Array.from({ length: 4 }, (_, index) =>
         createMerch({
@@ -219,8 +230,9 @@ describe("HomeZine", () => {
     cleanup();
 
     getMerchItemsMock.mockRejectedValue(new Error("blob down"));
-    await renderHome();
-    expect(section("merch")).toBeNull();
+    await expect(
+      HomeZine({ labels, locale: "en", settings: getDefaultSettings() }),
+    ).rejects.toThrow("blob down");
   });
 
   it("skips disabled widgets without reading their storage", async () => {

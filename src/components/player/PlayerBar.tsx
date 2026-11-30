@@ -27,6 +27,12 @@ function percent(value: number, max: number): string {
   return `${Math.min(100, Math.max(0, (value / max) * 100))}%`;
 }
 
+/** Whether the visitor closed the bar; kept for the page load, across layout remounts. */
+const dismissal = { current: false };
+function rememberDismissed(value: boolean) {
+  dismissal.current = value;
+}
+
 /**
  * The site-wide player: a fixed bar along the bottom once Play has been pressed
  * anywhere. Volume and mute come from storage on the client, so nothing renders
@@ -76,8 +82,13 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
     () => 0,
   );
 
-  // Closing hides the bar until the track is played again.
-  const [dismissed, setDismissed] = useState(false);
+  // Closing hides the bar until the track is played again. The choice outlives a remount
+  // of the layout (the language switch), like the playback itself.
+  const [dismissed, setDismissedState] = useState(() => dismissal.current);
+  const setDismissed = (value: boolean) => {
+    rememberDismissed(value);
+    setDismissedState(value);
+  };
   const [wasPlaying, setWasPlaying] = useState(playing);
   if (playing !== wasPlaying) {
     setWasPlaying(playing);
