@@ -40,12 +40,21 @@ vi.mock("next/link", () => {
     default: ({
       children,
       href,
+      onClick,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
       children: React.ReactNode;
       href: string;
     }) => {
-      return React.createElement("a", { ...props, href }, children);
+      // Like the real Link, a plain left click is a client-side navigation, so jsdom must
+      // not attempt (and log) a full document navigation.
+      const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        onClick?.(event);
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !props.target) {
+          event.preventDefault();
+        }
+      };
+      return React.createElement("a", { ...props, href, onClick: handleClick }, children);
     },
   };
 });

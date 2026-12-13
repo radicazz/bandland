@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { merchInputSchema, merchItemSchema, showInputSchema, showSchema } from "./schema";
+import {
+  merchInputSchema,
+  merchItemSchema,
+  normalizeEmbedUrl,
+  showInputSchema,
+  showSchema,
+} from "./schema";
 import { parseStoredMerch, parseStoredShows } from "./stored";
 
 const date = "2027-03-15T18:00:00Z";
@@ -58,5 +64,19 @@ describe("stored records", () => {
     const bad = { ...record, name: "Shirt", price: "R200", href: "ftp://example.com" };
     const good = { ...record, name: "Hoodie", price: "R400", href: "https://shop.example.com" };
     expect(parseStoredMerch([good, bad])).toEqual({ valid: [good], invalid: [bad] });
+  });
+});
+
+describe("normalizeEmbedUrl", () => {
+  it("turns Spotify share links, including localised ones, into embed links", () => {
+    expect(normalizeEmbedUrl("https://open.spotify.com/album/abc?si=1")).toBe(
+      "https://open.spotify.com/embed/album/abc?si=1",
+    );
+    expect(normalizeEmbedUrl("https://open.spotify.com/intl-de/track/abc")).toBe(
+      "https://open.spotify.com/embed/track/abc",
+    );
+    expect(normalizeEmbedUrl("https://open.spotify.com/embed/intl-pt/album/abc")).toBe(
+      "https://open.spotify.com/embed/album/abc",
+    );
   });
 });

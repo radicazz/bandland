@@ -1,4 +1,5 @@
 import { site } from "@/config/site";
+import { getShowDateTimeFields } from "@/lib/formatters";
 
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000;
 
@@ -37,6 +38,6 @@ export function buildShowCalendar(show: { date: string; venue: string; city: str
 
   return {
     href: `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`,
-    filename: `schmat-${new Date(start).toISOString().slice(0, 10)}.ics`,
+    filename: `schmat-${getShowDateTimeFields(show.date).date}.ics`,
   };
 }

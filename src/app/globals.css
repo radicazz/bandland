@@ -545,6 +545,11 @@ body {
     color: var(--paper);
   }
 
+  /* On an ink panel the ink hover fill would swallow the button; keep a paper edge. */
+  .panel-ink .btn-zine:hover {
+    border-color: var(--paper);
+  }
+
   .btn-zine-red {
     border-color: var(--red);
     background-color: var(--red);

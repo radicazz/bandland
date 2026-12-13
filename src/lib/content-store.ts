@@ -16,6 +16,7 @@ import {
 import { getDefaultSettings } from "@/content/settings-defaults";
 import { parseStoredMerch, parseStoredSettings, parseStoredShows } from "@/content/stored";
 import { getDataNamespace, requireWritableDeployment } from "@/lib/runtime-environment";
+import { getSampleDocument, isSampleContentMode } from "@/lib/sample-content";
 
 const MAX_MUTATION_ATTEMPTS = 4;
 /** The audit log is written right after every content save, so it sees more contention. */
@@ -66,7 +67,10 @@ export function hasContentStore() {
 function getContentToken() {
   const token = process.env.CONTENT_BLOB_READ_WRITE_TOKEN?.trim();
   if (!token) {
-    throw new Error("CONTENT_BLOB_READ_WRITE_TOKEN is not configured.");
+    throw new Error(
+      "CONTENT_BLOB_READ_WRITE_TOKEN is not configured. Run `npx vercel env pull .env.local`, " +
+        "or use `npm run dev:sample` for read-only sample content.",
+    );
   }
   return token;
 }
@@ -84,6 +88,10 @@ function fetchBlob(key: ContentKey) {
 }
 
 async function readSnapshot<T>(document: ContentDocument<T>) {
+  if (isSampleContentMode()) {
+    return { ...document.parse(getSampleDocument(document.key)), etag: null };
+  }
+
   const response = await fetchBlob(document.key);
   if (!response) {
     return { data: document.fallback(), preserved: [] as unknown[], etag: null };

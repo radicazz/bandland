@@ -134,7 +134,12 @@ export function PlayerBar({ labels }: { labels: Translations["player"] }) {
   const close = () => {
     if (signal.playing) signal.toggle();
     setDismissed(true);
-    (document.getElementById("featured-track-play") ?? document.getElementById("content"))?.focus();
+    // Hand focus back to the hero Play button only if it is on screen: focusing it from
+    // further down the page would scroll the visitor back to the top.
+    const hero = document.getElementById("featured-track-play");
+    const rect = hero?.getBoundingClientRect();
+    const heroInView = rect !== undefined && rect.bottom > 0 && rect.top < window.innerHeight;
+    (heroInView ? hero : document.getElementById("content"))?.focus({ preventScroll: true });
   };
 
   return (

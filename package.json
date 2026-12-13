@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:sample": "BANDLAND_SAMPLE_CONTENT=1 next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint --max-warnings=0",
@@ -17,7 +18,9 @@
     "test:watch": "vitest",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "auth:generate": "node scripts/generate-auth.mjs"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "auth:generate": "node scripts/generate-auth.mjs",
+    "share-card": "scripts/render-share-card.sh"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

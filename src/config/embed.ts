@@ -1,5 +1,6 @@
 export function getSiteBaseUrl(): string {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  // Callers append paths (`${base}/sitemap.xml`), so never end with a slash.
+  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
   if (configuredUrl) {
     return configuredUrl;
   }

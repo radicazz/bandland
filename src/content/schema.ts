@@ -80,8 +80,10 @@ const ALLOWED_EMBED_HOSTS = ["open.spotify.com", "embed.music.apple.com"];
 export function normalizeEmbedUrl(value: string) {
   try {
     const url = new URL(value);
-    if (url.hostname === "open.spotify.com" && !url.pathname.startsWith("/embed")) {
-      url.pathname = `/embed${url.pathname}`;
+    if (url.hostname === "open.spotify.com") {
+      // Localised share links (/intl-de/track/...) have no embeddable form; drop the segment.
+      const path = url.pathname.replace(/^(\/embed)?\/intl-[a-z-]+(?=\/)/i, "$1");
+      url.pathname = path.startsWith("/embed") ? path : `/embed${path}`;
     }
     return url.toString();
   } catch {

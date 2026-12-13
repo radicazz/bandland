@@ -2,6 +2,17 @@
 
 Band landing page for schmät with a **photocopied punk zine aesthetic**: cream paper, black ink, one hard red, torn paper, halftone band photos and a blackletter wordmark. It is music-first and fans-first: play the track, then the latest release, the next show and tickets. `/admin` uses the same theme. `DESIGN.md` holds the full design rationale and the contrast table.
 
+## Start Here
+
+- **Verify:** `npm run check` runs format, lint, typecheck and every test (CI also builds). Run it before calling work done; add `npm run build` when routing, `next.config.ts`, metadata or layouts change. `npm run format` fixes formatting.
+- **One test file:** `npx vitest run src/lib/shows.test.ts`. Tests sit next to the code (`*.test.ts(x)`); page-level tests are in `src/__tests__/`.
+- **Run the site without Vercel credentials:** `npm run dev:sample` serves built-in, read-only sample content (`src/lib/sample-content.ts`) with relative show dates, so the next show, past shows and merch all render. Admin saves and uploads are refused, as on Preview. It is ignored on Production and Preview deployments. With `npx vercel env pull .env.local`, `npm run dev` uses the real `development` namespace instead.
+- **Admin locally:** needs `ADMIN_PASSWORD_HASH` and `AUTH_SECRET` (`npm run auth:generate`). The login rate limit is skipped off Vercel.
+- **Rules are tests:** `src/project-rules.test.ts` enforces the design rules in this file: every token documented here and in `DESIGN.md`, the contrast table recomputed, no literal colours in `src/components/`, the theme-colour mirrors, photo and share-image budgets, and every public page in the sitemap. If it fails, fix the code, or change the doc and the rule together.
+- **Next.js 16:** read the version-matched docs in `node_modules/next/dist/docs/` before writing Next code (see the managed block at the end).
+- **Public routes are rewritten:** pages live in `src/app/public-pages/[locale]/` and are served at `/`, `/shows`, `/merch` and `/af/...` by rewrites in `next.config.ts`. See [Pages](#pages-app-router).
+- **Safety:** never print `.env.local` (it holds live Blob tokens). Do not run admin mutations against a real store unless asked. Commit only when asked.
+
 ## Design Tokens
 
 These live in `src/app/globals.css`. The raw tokens are exposed as Tailwind colours (`bg-paper`, `text-ink`, `bg-red`, ...).
@@ -64,7 +75,7 @@ These classes are in `globals.css` ("Zine kit"). They are CSS/SVG only, use no r
   - `02-guitarist`: headbanging guitarist, the guitar-in-hand hero shot.
   - `03-drummer`: drummer singing at the kit.
 - The originals in `public/slideshow/` stay untouched as the photo sources.
-- The link preview image is `src/app/opengraph-image.jpg` (with `opengraph-image.alt.txt`). It is rendered from `scripts/share-card.html`, which uses the site stylesheets and photos; re-render it when the look changes.
+- The link preview image is `src/app/opengraph-image.jpg` (with `opengraph-image.alt.txt`). It is rendered from `scripts/share-card.html`, which uses the site stylesheets and photos; re-render it with `npm run share-card` when the look changes.
 - To make new versions, use ImageMagick: Rec709 grayscale, sigmoidal contrast 7x45%, a 22% blend of an `h6x6o` ordered-dither halftone, and Gaussian noise. Export WebP at quality 68-70, at most 200 KB.
 
 ## Tech Stack (Current)
@@ -116,6 +127,7 @@ Shows (`shows.json`)
   id: string,          // uuid
   date: string,        // ISO 8601 with timezone
   hasHappened?: boolean, // the admin's manual tick only; never derived or saved from the date
+                         // (moving a ticked show to an upcoming date clears it: legacy cleanup in updateShowAction)
   timeFrame?: string,
   venue: string,
   city: string,
@@ -158,7 +170,7 @@ Site settings (`settings.json`, falls back to built-in defaults when missing)
 }
 ```
 
-Read via `getSiteSettings()` in `src/content/settings.ts`. It is cached with tag `settings`, and it falls back to defaults on storage errors so the layout never fails. Edit it at `/admin/settings`.
+Read via `src/content/settings.ts`, cached with tag `settings`. The public layout uses `loadSiteSettings()`, which throws on storage errors on purpose, so a failed background regeneration keeps the last good page; a failure on an uncached first render shows the themed, bilingual `src/app/global-error.tsx`. Admin uses `getSiteSettings()`, which falls back to the built-in defaults. Edit it at `/admin/settings`.
 
 Admin audit (`admin-audit.json`, capped at 100 entries)
 
@@ -223,10 +235,12 @@ Pattern: simple, functional components; client JS isolated to interactive featur
 
 ## Pages (App Router)
 
+Public pages are static per language. They live in `src/app/public-pages/[locale]/` (layout, `page.tsx`, `shows/`, `merch/`). `next.config.ts` rewrites each public URL (`/shows`, `/af/shows`) to its internal path (`/public-pages/en/shows`) and permanently redirects the internal paths and `/en/...` back. `PUBLIC_PATHS` in `src/i18n/routing.ts` drives both. During prerendering `usePathname()` returns the internal path; `splitLocalePath` maps it back, so use it rather than comparing pathnames directly. The layout's `revalidate = 900` keeps the next show current; admin saves call `revalidateContent` in `src/lib/admin-actions.ts`.
+
 - `/`: home, the zine collage (see Current Features).
 - `/shows`: show list with ticket links.
 - `/merch`: merch grid with external links.
-- `global-not-found.tsx` is the themed, bilingual 404. Public error boundaries use Next's `retry`. `/admin` has its own English layout (`lang="en"`, noindex), error and not-found pages.
+- `global-not-found.tsx` is the themed, bilingual 404, and `global-error.tsx` the themed, bilingual root-layout error page. Public error boundaries use Next's `retry`. `/admin` has its own English layout (`lang="en"`, noindex), error and not-found pages.
 - `/admin`: admin login and protected CRUD routes (`/admin/settings` for site settings). It is linked from the footer and uses the site theme.
 
 SEO:
@@ -269,14 +283,13 @@ SEO:
 ## Development Workflow
 
 ```bash
-npm install   # Node 24, see .nvmrc
-npm run dev
-npm test
-npm run typecheck
-npm run lint
-npm run format:check
+npm install          # Node 24, see .nvmrc
+npm run dev          # needs .env.local (npx vercel env pull .env.local)
+npm run dev:sample   # no credentials: read-only sample content
+npm run check        # format:check + lint + typecheck + test
 npm run build
 npm run format
+npm run share-card   # re-render src/app/opengraph-image.jpg (chromium + ImageMagick)
 ```
 
 ## Git Commit Format
@@ -320,10 +333,18 @@ New components:
 - Use Tailwind utility classes and the zine kit classes
 - Reference design tokens via Tailwind (e.g., `bg-paper`, `text-ink`, `bg-surface`, `text-text-muted`)
 
-New pages:
+New public pages (every public page exists in every language):
 
-- Add folder in `src/app/`
-- Include `page.tsx` + optional `metadata` export
+1. Add the path to `PUBLIC_PATHS` in `src/i18n/routing.ts`; that adds the rewrites and redirects.
+2. Add `src/app/public-pages/[locale]/<name>/page.tsx`. Export `generateMetadata` using `publicPageMetadata(locale, path, ...)` from `src/i18n/metadata.ts`, and read copy through `getTranslations((await params).locale)`.
+3. Add its copy to both locales in `src/i18n/translations.ts` (the `Translations` type makes a missing key a type error), and add a nav link in `SiteHeader` if it needs one.
+4. Add it to `PAGES` in `src/app/sitemap.ts` (a rule test checks this).
+5. If it shows admin-edited content, refresh it in `revalidateContent` in `src/lib/admin-actions.ts`.
+6. Add tests to `src/__tests__/pages.test.tsx`, then `npm run check && npm run build`.
+
+New locale: add it to `locales` and `translations` in `src/i18n/translations.ts` and to `OPEN_GRAPH_LOCALES` in `src/i18n/routing.ts`; routing, the sitemap and hreflang follow from `locales`. Three places hardcode the two current languages and need a hand edit: the ENG / AFR toggle in `SiteHeader.tsx`, and the bilingual `global-not-found.tsx` and `global-error.tsx`.
+
+Admin pages go under `src/app/admin/(protected)/`, which checks the session in its layout; every server action must also call `requireAdmin()` and respect `isReadOnlyDeployment()`.
 
 New content types:
 
@@ -339,3 +360,13 @@ New content types:
 - All colors via CSS variables
 - Accessibility is non-negotiable
 - Keep bundle size minimal
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

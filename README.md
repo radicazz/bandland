@@ -17,6 +17,8 @@ npm run dev
 
 The local admin uses the `development` namespace in the connected Blob stores, so it cannot overwrite production content. Open http://localhost:3000 and sign in at `/admin`.
 
+No Vercel access? `npm run dev:sample` runs the site on built-in, read-only sample content (`src/lib/sample-content.ts`). Saves and uploads are refused, and the mode is ignored on Production and Preview deployments.
+
 Generate new admin credentials with:
 
 ```bash
@@ -40,10 +42,7 @@ Production intentionally starts empty. Add the first shows and merch through `/a
 ## Verification
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run format:check
+npm run check   # format:check, lint, typecheck and tests
 npm run build
 ```
 

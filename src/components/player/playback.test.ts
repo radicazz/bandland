@@ -428,6 +428,27 @@ describe("createAudioPlayback", () => {
     playback.dispose();
   });
 
+  it("keeps the position when a retry fails again before the track loads", async () => {
+    const { createAudioPlayback } = await import("./playback");
+    const playback = createAudioPlayback({ src: "/audio/song.mp3" });
+    playback.toggle();
+    const audio = FakeAudio.instances[0];
+    if (!audio) throw new Error("no audio element");
+    audio.duration = 200;
+    audio.currentTime = 120;
+    audio.emit("timeupdate");
+    audio.emit("error"); // the network drops at 2:00
+    playback.toggle(); // retry while still offline
+    audio.emit("error"); // fails again before metadata arrives
+    expect(playback.status).toBe("error");
+    expect(playback.currentTime).toBe(120); // the bar keeps showing 2:00, not 0:00
+    playback.toggle(); // back online
+    expect(audio.loads).toBe(2);
+    audio.emit("loadedmetadata");
+    expect(audio.currentTime).toBe(120);
+    playback.dispose();
+  });
+
   it("reports an error when loading stalls with no progress", async () => {
     const { createAudioPlayback } = await import("./playback");
     FakeAudio.playImpl = () => new Promise<void>(() => {});

@@ -17,6 +17,15 @@ describe("buildShowCalendar", () => {
     expect(ics).toContain("SUMMARY:schmät @ Mercury\\, Live");
   });
 
+  it("names the file after the local (Johannesburg) date of an after-midnight show", () => {
+    const result = buildShowCalendar({
+      date: "2027-12-20T00:30:00+02:00",
+      venue: "Late Club",
+      city: "Cape Town",
+    });
+    expect(result?.filename).toBe("schmat-2027-12-20.ics");
+  });
+
   it("returns null for an invalid date", () => {
     expect(buildShowCalendar({ date: "nope", venue: "A", city: "B" })).toBeNull();
   });
