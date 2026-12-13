@@ -16,6 +16,12 @@ export function localePath(locale: Locale, path: string): string {
  * `/af/shows` gives `{ prefix: "af", path: "/shows" }`; `/shows` gives `{ prefix: null }`.
  */
 export function splitLocalePath(pathname: string): { prefix: Locale | null; path: string } {
+  // Prerendering sees the internal rewrite target (/public-pages/{locale}/...; see
+  // next.config.ts), so map it back to the public URL the browser will show.
+  const internal = pathname.match(/^\/public-pages\/([^/]+)(\/.*)?$/);
+  if (internal && isLocale(internal[1])) {
+    return splitLocalePath(localePath(internal[1], internal[2] ?? "/"));
+  }
   const [, first = "", ...rest] = pathname.split("/");
   if (isLocale(first)) {
     const path = `/${rest.join("/")}`;
