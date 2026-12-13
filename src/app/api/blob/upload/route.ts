@@ -3,10 +3,9 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { ACCEPTED_MEDIA_TYPES, getMediaUploadPrefix, MAX_UPLOAD_BYTES } from "@/lib/media-store";
-import { isReadOnlyDeployment } from "@/lib/runtime-environment";
+import { getReadOnlyReason } from "@/lib/runtime-environment";
 
 const UNAUTHORIZED = "Unauthorized";
-const READ_ONLY = "Preview deployments are read-only";
 const INVALID_LOCATION = "Invalid upload location";
 
 /** Errors we raise ourselves and can show; anything else is logged, not echoed. */
@@ -39,7 +38,10 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async (pathname) => {
         const session = await auth();
         if (!session?.user) throw new UploadRejectedError(UNAUTHORIZED, 401);
-        if (isReadOnlyDeployment()) throw new UploadRejectedError(READ_ONLY, 400);
+        const readOnlyReason = getReadOnlyReason();
+        if (readOnlyReason) {
+          throw new UploadRejectedError(readOnlyReason.replace(/\.$/, ""), 400);
+        }
 
         const allowedPrefixes = [getMediaUploadPrefix("shows"), getMediaUploadPrefix("merch")];
         const matchedPrefix = allowedPrefixes.find((prefix) => pathname.startsWith(prefix));

@@ -24,7 +24,7 @@ import {
   mutateShows,
 } from "@/lib/content-store";
 import { MediaValidationError, validateManagedMedia } from "@/lib/media-store";
-import { isReadOnlyDeployment } from "@/lib/runtime-environment";
+import { getReadOnlyReason, isReadOnlyDeployment } from "@/lib/runtime-environment";
 import { getResolvedHasHappened } from "@/lib/shows";
 
 type ContentEntity = "shows" | "merch" | "settings";
@@ -79,9 +79,8 @@ async function requireAdmin() {
 }
 
 function readOnlyState(): AdminFormState | null {
-  return isReadOnlyDeployment()
-    ? { status: "error", message: "Preview deployments are read-only." }
-    : null;
+  const reason = getReadOnlyReason();
+  return reason ? { status: "error", message: reason } : null;
 }
 
 async function logAudit({
