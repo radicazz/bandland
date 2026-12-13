@@ -270,7 +270,8 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
   }
 
   function syncClock(): void {
-    time = audio?.currentTime ?? 0;
+    // While a retry reloads the track, keep showing where it will resume, not 0:00.
+    time = resumeAt > 0 ? resumeAt : (audio?.currentTime ?? 0);
     length = audio?.duration ?? Number.NaN;
   }
 
@@ -484,7 +485,9 @@ export function createAudioPlayback(opts: { src: string; fallbackBpm?: number })
     // After a failed load, start the request over instead of replaying the error,
     // and pick up where the track stopped once the new metadata arrives.
     if (status === "error") {
-      resumeAt = time; // read before load(), whose "emptied" event zeroes the snapshot
+      // Keep a resume point that an earlier retry has not used yet: a retry that fails
+      // before metadata arrives must not reset it to the reloaded element's 0.
+      if (resumeAt === 0) resumeAt = time;
       try {
         element.load();
       } catch {

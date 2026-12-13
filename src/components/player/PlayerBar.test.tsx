@@ -279,6 +279,41 @@ describe("PlayerBar", () => {
     expect(region()).toBeInTheDocument();
   });
 
+  it("on close, focuses the hero Play button only when it is on screen, without scrolling", () => {
+    const content = document.createElement("main");
+    content.id = "content";
+    content.tabIndex = -1;
+    const hero = document.createElement("button");
+    hero.id = "featured-track-play";
+    document.body.append(content, hero);
+    const focusCalls: [string, FocusOptions | undefined][] = [];
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      focusCalls.push([this.id, options]);
+    });
+    const inView = { top: 100, bottom: 148 } as DOMRect;
+    const scrolledAway = { top: -900, bottom: -852 } as DOMRect;
+    const rect = vi.spyOn(hero, "getBoundingClientRect");
+
+    try {
+      const { play } = renderBar();
+      play();
+      rect.mockReturnValue(scrolledAway);
+      fireEvent.click(screen.getByRole("button", { name: labels.close }));
+      expect(focusCalls.at(-1)).toEqual(["content", { preventScroll: true }]);
+
+      play();
+      rect.mockReturnValue(inView);
+      fireEvent.click(screen.getByRole("button", { name: labels.close }));
+      expect(focusCalls.at(-1)).toEqual(["featured-track-play", { preventScroll: true }]);
+    } finally {
+      content.remove();
+      hero.remove();
+    }
+  });
+
   it("renders nothing on /admin routes", () => {
     navigation.pathname = "/admin/shows";
     const { play } = renderBar();
