@@ -8,6 +8,7 @@ import manifest from "../app/manifest";
 import MerchPage, {
   generateMetadata as merchMetadata,
 } from "../app/public-pages/[locale]/merch/page";
+import GlobalError from "../app/global-error";
 import GlobalNotFound from "../app/global-not-found";
 import robots from "../app/robots";
 import ShowsPage, {
@@ -188,6 +189,17 @@ describe("404", () => {
     expect(html).toContain(labels.notFound.title);
     expect(html).toContain(translations.af.notFound.description);
     expect(html).toContain('href="/af"');
+  });
+});
+
+describe("global error", () => {
+  it("replaces a failed root layout with a bilingual, themed page", () => {
+    const html = renderToStaticMarkup(<GlobalError error={new Error("boom")} retry={() => {}} />);
+    expect(html).toMatch(/^<html lang="en"/);
+    expect(html).toContain(labels.errors.general.description);
+    expect(html).toContain(translations.af.errors.general.description);
+    expect(html).toContain('href="/af"');
+    expect(html).toContain(labels.errors.retry);
   });
 });
 
